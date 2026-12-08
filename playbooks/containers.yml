@@ -1,0 +1,5 @@
+---
+- name: Create and configure LXC containers
+  hosts: proxmox
+  gather_facts: false
+  tasks: [] # implemented in milestone 4

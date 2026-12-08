@@ -1,0 +1,214 @@
+# Plan: Proxmox homelab provisioning with Ansible
+
+This replaces the original handoff. Changes from it, and why, are recorded in
+`docs/decisions/`.
+
+## Goal
+
+A **public, generic, reusable** Ansible repo that rebuilds a single-node
+Proxmox VE homelab from bare metal: unattended install, host config, storage
+mounts, backups, LXC containers and Docker apps inside them.
+
+The repo holds **no personal environment**: no real IPs, domains, emails, bucket
+names, disk serials or secrets. The owner supplies all of that through a
+separate private inventory passed with `-i`. Everything here uses example values
+(RFC 5737 IPs such as `192.0.2.0/24`, `example.com`, placeholder serials).
+
+## The recipe, layer by layer
+
+| Layer | What | How |
+|---|---|---|
+| 0. Install | ISO → booted PVE with root SSH key | Proxmox automated installer, `answer.toml` rendered from vars |
+| 1. Host | repos, packages, SSH, network | Ansible roles `pve_base`, `pve_network` |
+| 2. Storage | assemble mdadm, fstab, base dirs | Ansible role `pve_storage` + read-only `discover.yml` |
+| 3. Backup | rustic (+ optional vzdump) | Ansible role `pve_backup` |
+| 4. Guests | LXC create/update, mounts, devices | Ansible role `lxc`, driving `pct` over SSH |
+| 5. Apps | Docker + compose apps | roles `docker`, `compose_app`, `app_immich` |
+
+Ansible runs **from the controller** (macOS or Linux), never from the server, so
+SOPS keys and secrets never live on the host.
+
+## Hard constraints
+
+- **No secrets in git, ever.** SOPS with age for secrets. `gitleaks` runs in
+  pre-commit and CI, and a canary test proves it blocks a planted secret.
+  Example files hold placeholders only and use a non-loadable suffix
+  (`*.sops.yml.example`) so the SOPS vars plugin never tries to decrypt them.
+- **Never create, modify or wipe disks or arrays.** `pve_storage` only runs
+  `mdadm --assemble --scan` when arrays are not active, writes `mdadm.conf`,
+  mount points and fstab entries. The installer's disk filter must be a serial
+  or exact-model match; rendering refuses anything looser.
+- **App data never lives in a container rootfs.** Every app's state is a bind
+  mount from host storage (`{{ data_root }}/appdata/<app>`). Losing the OS disk
+  costs only a reinstall and a playbook run.
+- **Idempotent and `--check`/`--diff` safe.** A second run reports no changes.
+  Tasks that act inside containers that may not exist yet are guarded for
+  check mode.
+- **Verify before pinning.** Collections, Python deps, tools, Docker images and
+  templates are looked up and pinned. Docker images are pinned by tag **and
+  digest**. Renovate keeps pins current.
+- Target: Proxmox VE 9 (Debian 13 trixie), no-subscription repo. Remote user is
+  root (no sudo on the host).
+
+## Decisions (each has an ADR)
+
+1. **Ansible for every layer**, not OpenTofu or NixOS. Single node, a handful of
+   guests, and the owner already uses Ansible. (ADR 0001)
+2. **SOPS + age, not ansible-vault**: diffable keys, editor tooling, the same
+   key works outside Ansible. (ADR 0002)
+3. **`pct` over SSH, no Proxmox API user or token.** Only `root@pam` may set
+   bind mounts (`mpN` with a host path) and devices (`devN`); an API token,
+   even root's, is refused. Ansible already has root SSH, so a token would add a
+   secret without reducing privilege. The `lxc` role computes desired config,
+   compares it with `pct config` and only calls `pct create/set` on a
+   difference. Tasks inside containers use the
+   `community.proxmox.proxmox_pct_remote` connection plugin (paramiko + `pct`,
+   no SSH server in guests). (ADR 0003)
+4. **Docker inside unprivileged LXC**, not a Docker VM: iGPU sharing for
+   QuickSync is simple in LXC and impractical in a VM without SR-IOV. Needs
+   `nesting=1` (and `keyctl=1` where an image needs it). (ADR 0004)
+5. **UID mapping is explicit.** Unprivileged containers shift IDs by 100000.
+   App dirs on the host are created owned by `100000 + <uid inside container>`,
+   set per app in vars. `/dev/dri` passthrough uses `devN: ...,gid=<gid>` with
+   the container's `render` gid. (ADR 0005)
+6. **cloudflared runs as a compose app in its own small LXC**, never on the
+   hypervisor. Tunnel routes are managed in Cloudflare (later: `tofu/`).
+7. **Containers carry an `apps:` list.** One app per LXC or a group per LXC
+   (e.g. Plex with *arr apps sharing a media mount) is an inventory choice, not
+   a code change.
+8. **Plex and Home Assistant are `compose_app` instances**, not bespoke roles.
+   `compose_app` supports extra templated files (e.g. HA's
+   `configuration.yaml`). Only `app_immich` is its own role.
+9. **Immich starts fresh on the latest release.** No DB adoption mode. Its DB
+   gets a pre-backup `pg_dump` hook; rustic backs up the dump, not the live data
+   dir. Images: Immich's official compose at a pinned release;
+   Plex `lscr.io/linuxserver/plex`.
+10. **`.env` values are single-quoted** (Compose treats single-quoted dotenv
+    values literally), via a filter that also handles embedded `'`. This
+    replaces `$` → `$$` escaping. A test covers Argon2-style hashes.
+11. **Backups:** rustic is the real backup. Sources: `appdata`, DB dumps,
+    `/etc/pve` (via an `sqlite3 .backup` of `config.db`), `/etc/network/interfaces`,
+    and the rustic config itself. Hot repo (local) + cold repo (off-site S3) as
+    vars. vzdump is optional and off by default: it never includes bind mounts,
+    so it only captures rebuildable rootfs.
+12. **`pve_network` is opt-in** (`pve_network_manage: false` by default). When
+    enabled: validate, schedule a timed rollback, `ifreload -a`, check
+    connectivity, cancel the rollback.
+13. **Unattended upgrades are Debian-security only.** PVE packages are only
+    upgraded with `apt full-upgrade`, run explicitly. The subscription nag patch
+    is optional and off by default.
+14. **Hardware-agnostic storage.** `mdadm --assemble --scan` needs no array
+    config. `playbooks/discover.yml` (read-only) prints `lsblk`/`blkid`/`mdadm`
+    data plus a ready-to-paste `storage_mounts` block and installer disk-filter
+    candidates.
+15. **Drift:** document a scheduled `site.yml --check --diff` run from the
+    controller that alerts when it would change something.
+
+## Repo layout
+
+```
+homeserver/
+├── README.md
+├── PLAN.md
+├── Makefile                   # setup, lint, syntax, canary
+├── ansible.cfg
+├── requirements.yml           # collections, pinned
+├── requirements.txt           # controller runtime deps, pinned
+├── requirements-dev.txt       # lint/test deps, pinned
+├── .sops.yaml.example
+├── .pre-commit-config.yaml
+├── .yamllint  .ansible-lint  .gitleaks.toml  .gitignore
+├── renovate.json
+├── .github/workflows/ci.yml   # lint, syntax-check, gitleaks, canary
+├── installer/                 # answer.toml template + ISO build docs (M2)
+├── inventories/example/
+│   ├── hosts.yml
+│   ├── group_vars/all/{main.yml,secrets.sops.yml.example,apps/*.yml}
+│   └── host_vars/pve.yml
+├── playbooks/
+│   ├── site.yml               # imports all below, in order
+│   ├── installer.yml          # renders answer.toml on the controller (M2)
+│   ├── discover.yml           # read-only hardware report (M3)
+│   ├── host.yml  storage.yml  backup.yml  containers.yml  apps.yml
+├── roles/
+│   ├── pve_base  pve_network  pve_storage  pve_backup
+│   ├── lxc  docker  compose_app  app_immich
+├── filter_plugins/            # dotenv quoting filter (M5)
+├── tests/                     # canary + filter tests
+├── mikrotik/README.md         # stub
+├── tofu/README.md             # stub (Cloudflare later)
+└── docs/
+    ├── bootstrap.md           # build USB → boot → run Ansible
+    ├── private-inventory.md   # how the private repo plugs in
+    ├── restore.md             # dead OS disk → running services
+    ├── testing.md             # nested-PVE test VM with loop-device mdadm
+    └── decisions/             # ADRs
+```
+
+## Inventory contract (documented in `inventories/example`)
+
+- Host: `pve_host_ip`, `pve_gateway`, `pve_dns`, `pve_bridge`, `pve_timezone`,
+  `pve_network_manage`, `ssh_authorized_keys`
+- Installer: `installer_disk_filter`, `installer_fqdn`, `installer_root_ssh_keys`,
+  `installer_country`, `installer_keyboard`, `installer_filesystem`
+- Storage: `data_root`, `media_root`, `storage_mounts` (list of
+  `{uuid, path, fstype, opts}`), `protected_paths`
+- Containers: `lxc_defaults`, `containers` (list: `vmid`, `hostname`, `ip`,
+  `cores`, `memory`, `disk`, `mounts`, `devices`, `apps`)
+- Backup: `rustic_repos` (hot/cold), `rustic_password` (SOPS),
+  `rustic_s3_*` (SOPS), `rustic_schedule`, `rustic_keep_*`, `vzdump_enabled`,
+  `vzdump_keep`, `vzdump_schedule`
+- Apps: `group_vars/all/apps/<app>.yml`; `cloudflared_token` (SOPS)
+
+## Pinned versions (looked up 2026-12-08)
+
+| What | Version |
+|---|---|
+| ansible-core | 2.22.1 (controller Python ≥ 3.13) |
+| community.proxmox | 2.1.0 |
+| community.sops | 2.5.1 |
+| community.docker | 5.4.1 |
+| community.general | 14.1.0 |
+| ansible.posix | 2.2.2 |
+| paramiko | 5.1.0 |
+| ansible-lint | 26.11.1 |
+| yamllint | 1.38.0 |
+| pre-commit | 4.7.0 |
+| gitleaks | 8.30.1 |
+| sops / age (controller tools) | 3.13.3 / 1.4.0 |
+| LXC template | `debian-13-standard_13.6-1_amd64.tar.zst` |
+
+Docker images (Immich, Plex, Home Assistant, cloudflared) are looked up and
+pinned when M5 starts.
+
+## Milestones
+
+Stop after each milestone and summarize what was built and what needs the
+owner's input. The order favours getting the owner's server back.
+
+1. **Skeleton.** Layout, `ansible.cfg`, requirements, pre-commit, CI, ADRs for
+   decisions already made, doc stubs. Acceptance: lint + syntax-check pass on
+   the stub playbooks; the gitleaks canary detects a secret generated at test
+   time.
+2. **Install + host.** `installer/` (answer.toml template with strict disk
+   filter, ISO build doc), `pve_base`, `pve_network` (opt-in). Acceptance: lint
+   clean; `bootstrap.md` complete; the installer playbook refuses a loose filter.
+3. **Storage + backup.** `discover.yml`, `pve_storage`, `pve_backup` (rustic,
+   hooks, timers, restore tasks). Acceptance: in the nested-PVE test VM, assemble
+   is skipped when arrays are active and never creates arrays; rustic timer
+   renders; a restore round-trip works.
+4. **Containers.** `lxc` (pct, idmap, devices), `docker`. Acceptance: two
+   example containers created; a second run reports no changes.
+5. **Apps.** `compose_app` (+ dotenv filter and tests), `app_immich`, Plex, Home
+   Assistant and cloudflared as `compose_app` instances. Renovate config.
+6. **Docs.** `restore.md` end to end, `testing.md`, drift check.
+
+## Open items for the owner
+
+- The rustic repo lives on the RAID, currently unreachable. Once the RAID is
+  reachable: confirm the repo opens with the surviving credentials, then
+  rewrite its config into the private inventory (SOPS).
+- There is no confirmed off-site copy. Strongly recommended: add a cold S3/B2
+  repo in M3.
+- Hardware details (arrays, data disks, OS disk) come from `discover.yml` and
+  the installer's `device-info` on the real machine.

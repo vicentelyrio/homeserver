@@ -1,0 +1,44 @@
+---
+name: ci
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install Python deps
+        run: pip install -r requirements-dev.txt
+      - name: Install collections
+        run: ansible-galaxy collection install -r requirements.yml
+      - name: yamllint
+        run: yamllint --strict .
+      - name: ansible-lint
+        run: ansible-lint
+      - name: syntax-check
+        run: ansible-playbook --syntax-check playbooks/site.yml
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install pinned gitleaks (checksum-verified)
+        run: tests/install-gitleaks.sh "$HOME/.local/bin"
+      - name: Scan full git history
+        run: gitleaks git --no-banner --config .gitleaks.toml --redact --verbose .
+      - name: Canary (gitleaks must catch a planted secret)
+        run: tests/gitleaks-canary.sh

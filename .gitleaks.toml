@@ -1,0 +1,28 @@
+# Gitleaks config: the built-in rules plus homelab-specific ones.
+# Only gitignored third-party directories are excluded (they hold vendored
+# test fixtures). Repo files are never allowlisted: placeholders must not look
+# like secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local tooling directories (gitignored, never committed)"
+paths = ['''^\.venv/''', '''^\.ansible/''', '''^\.cache/''']
+
+[[rules]]
+id = "age-secret-key"
+description = "age private key"
+regex = '''AGE-SECRET-KEY-1[0-9A-Z]{58}'''
+keywords = ["age-secret-key-1"]
+
+[[rules]]
+id = "cloudflare-tunnel-token"
+description = "Cloudflare tunnel token (base64 JSON with a, t, s keys)"
+regex = '''eyJhIjoi[A-Za-z0-9+/=_-]{60,}'''
+keywords = ["eyjhijoi"]
+
+[[rules]]
+id = "plex-claim-token"
+description = "Plex claim token"
+regex = '''claim-[A-Za-z0-9_-]{20,}'''
+keywords = ["claim-"]

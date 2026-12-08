@@ -1,0 +1,5 @@
+---
+- name: Deploy Docker apps into containers
+  hosts: proxmox
+  gather_facts: false
+  tasks: [] # implemented in milestone 5

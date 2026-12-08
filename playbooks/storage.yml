@@ -1,0 +1,5 @@
+---
+- name: Assemble arrays and mount storage
+  hosts: proxmox
+  gather_facts: false
+  tasks: [] # implemented in milestone 3

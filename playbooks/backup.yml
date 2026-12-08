@@ -1,0 +1,5 @@
+---
+- name: Configure backups
+  hosts: proxmox
+  gather_facts: false
+  tasks: [] # implemented in milestone 3

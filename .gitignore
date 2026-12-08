@@ -1,0 +1,21 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.ansible/
+.cache/
+
+# Secrets that must never be committed
+*.decrypted.*
+*.dec.*
+*.agekey
+keys.txt
+.sops.yaml
+.vault_pass*
+
+# Rendered installer output
+installer/out/
+
+# Only the example inventory belongs in this repo; real ones live in a private repo.
+inventories/*
+!inventories/example/

@@ -1,0 +1,105 @@
+---
+# Settings shared by every host. Each var is documented next to its example.
+# Secrets are NOT here: see secrets.sops.yml.example.
+
+# --- Base (pve_base) ---
+pve_timezone: Etc/UTC
+pve_locale: en_US.UTF-8
+pve_remove_subscription_nag: false # patches the web UI; breaks on PVE updates
+ssh_authorized_keys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleEx owner@example
+
+# --- Storage (pve_storage) ---
+data_root: /srv/data # main data mount; appdata and backups live under it
+media_root: /srv/media # media library, bind-mounted read-only into Plex
+# Filesystems to mount by UUID (arrays and plain data disks). Generate with
+# playbooks/discover.yml on the real host.
+storage_mounts:
+  - uuid: 00000000-0000-0000-0000-000000000001
+    path: /srv/data
+    fstype: ext4
+    opts: defaults,noatime
+  - uuid: 00000000-0000-0000-0000-000000000002
+    path: /srv/media
+    fstype: ext4
+    opts: defaults,noatime
+# Paths no role will ever delete, prune or chown recursively.
+protected_paths:
+  - /srv/data
+  - /srv/media
+
+# --- Backup (pve_backup) ---
+rustic_version: "0.0.0" # pinned in M3
+rustic_schedule: "*-*-* 03:00:00" # systemd OnCalendar
+rustic_keep_daily: 7
+rustic_keep_weekly: 4
+rustic_keep_monthly: 12
+# Hot repo is local and fast; cold repo is off-site. Credentials are in SOPS.
+rustic_repos:
+  hot:
+    repository: /srv/data/backups/rustic
+  cold:
+    repository: opendal:s3
+    options:
+      bucket: example-bucket
+      root: /homelab
+      endpoint: https://s3.example.com
+      region: auto
+vzdump_enabled: false # bind mounts are never in vzdump; rootfs is rebuildable
+vzdump_schedule: "sun 02:00"
+vzdump_keep: 2
+
+# --- Containers (lxc) ---
+lxc_defaults:
+  ostemplate: debian-13-standard_13.6-1_amd64.tar.zst
+  unprivileged: true
+  features: [nesting=1]
+  onboot: true
+  swap: 512
+  bridge: vmbr0
+  vlan_tag: null # VLAN is untagged at the switch port; do not tag net0
+  ip_mode: static # DHCP was unreliable on the server VLAN
+  gateway: 192.0.2.1
+
+containers:
+  - vmid: 100
+    hostname: photos
+    ip: 192.0.2.20/24
+    cores: 4
+    memory: 6144
+    disk: 16
+    mounts:
+      - { src: "{{ data_root }}/appdata/immich", dst: /opt/immich/data }
+    devices: []
+    apps: [immich]
+  - vmid: 101
+    hostname: media
+    ip: 192.0.2.21/24
+    cores: 4
+    memory: 4096
+    disk: 16
+    mounts:
+      - { src: "{{ data_root }}/appdata/plex", dst: /opt/plex/config }
+      - { src: "{{ media_root }}", dst: /media, ro: true }
+    devices:
+      - { path: /dev/dri/renderD128, gid: 104 } # gid of `render` inside the container
+    apps: [plex] # grouping example: [plex, sonarr, radarr]
+  - vmid: 102
+    hostname: home
+    ip: 192.0.2.22/24
+    cores: 2
+    memory: 2048
+    disk: 8
+    mounts:
+      - { src: "{{ data_root }}/appdata/homeassistant", dst: /opt/homeassistant/config }
+    devices: []
+    apps: [homeassistant]
+  - vmid: 103
+    hostname: edge
+    ip: 192.0.2.23/24
+    cores: 1
+    memory: 512
+    disk: 4
+    mounts: []
+    devices: []
+    apps: [cloudflared]

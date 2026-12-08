@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "docker:pinDigests"],
+  "pre-commit": { "enabled": true },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Docker images and tools pinned in inventory/role vars",
+      "managerFilePatterns": ["/(^|/)(group_vars|host_vars|defaults|vars)/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\S+:\\s*\"?(?<currentValue>[^\"@\\s]+)(@(?<currentDigest>sha256:[a-f0-9]+))?\"?"
+      ]
+    }
+  ]
+}

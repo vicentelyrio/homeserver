@@ -1,0 +1,12 @@
+---
+# Full run, in dependency order. Each playbook can also run alone.
+- name: Host
+  ansible.builtin.import_playbook: host.yml
+- name: Storage
+  ansible.builtin.import_playbook: storage.yml
+- name: Backup
+  ansible.builtin.import_playbook: backup.yml
+- name: Containers
+  ansible.builtin.import_playbook: containers.yml
+- name: Apps
+  ansible.builtin.import_playbook: apps.yml

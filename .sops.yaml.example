@@ -1,0 +1,5 @@
+# Copy into your PRIVATE inventory repo as .sops.yaml (never into this repo).
+# Replace the recipient with your own age public key (age-keygen -y keys.txt).
+creation_rules:
+  - path_regex: .*\.sops\.ya?ml$
+    age: age1examplepublickeyreplacemewithyourownxxxxxxxxxxxxxxxxxxxxxxxx

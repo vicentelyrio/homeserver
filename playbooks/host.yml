@@ -1,0 +1,5 @@
+---
+- name: Configure the Proxmox host
+  hosts: proxmox
+  gather_facts: false
+  tasks: [] # implemented in milestone 2

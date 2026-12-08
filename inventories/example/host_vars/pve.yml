@@ -1,0 +1,21 @@
+---
+# Per-host values for the Proxmox node `pve`.
+
+# --- Network (pve_network role; only applied when pve_network_manage: true) ---
+pve_network_manage: false # opt-in: the installer already writes a working config
+pve_host_ip: 192.0.2.10/24
+pve_gateway: 192.0.2.1
+pve_dns: [192.0.2.1]
+pve_bridge: vmbr0
+pve_bridge_port: eno1 # physical NIC enslaved to the bridge
+
+# --- Installer (playbooks/installer.yml renders installer/out/answer.toml) ---
+installer_fqdn: pve.example.com
+# The ONLY disk the installer may wipe. Must match a serial number or an exact
+# model; rendering refuses anything looser. Get values by booting the PVE ISO
+# debug shell and running: proxmox-auto-install-assistant device-info
+installer_disk_filter:
+  ID_SERIAL: EXAMPLE-SERIAL-0000
+installer_filesystem: ext4
+installer_country: us
+installer_keyboard: en-us

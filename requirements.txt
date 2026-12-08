@@ -1,0 +1,4 @@
+# Controller runtime dependencies (Python >= 3.13).
+ansible-core==2.22.1
+# Used by the community.proxmox.proxmox_pct_remote connection plugin.
+paramiko==5.1.0
