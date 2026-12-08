@@ -5,7 +5,11 @@
 # --- Base (pve_base) ---
 pve_timezone: Etc/UTC
 pve_locale: en_US.UTF-8
-pve_remove_subscription_nag: false # patches the web UI; breaks on PVE updates
+# Debian packages installed on the host, on top of what PVE ships.
+pve_base_extra_packages: []
+# Root SSH keys (installer and pve_base). Keys not listed are left alone unless
+# ssh_authorized_keys_exclusive is true.
+ssh_authorized_keys_exclusive: false
 ssh_authorized_keys:
   - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleEx owner@example
 

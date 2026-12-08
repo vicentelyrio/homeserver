@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# Loaded before the rest of sshd_config: the first value set wins.
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no

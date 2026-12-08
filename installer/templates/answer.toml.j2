@@ -1,0 +1,40 @@
+# {{ ansible_managed }}
+# Proxmox automated-installer answer file for {{ inventory_hostname }}.
+# Reference: https://pve.proxmox.com/wiki/Automated_Installation
+# Contains the root password hash: keep it out of git (installer/out/ is ignored).
+
+[global]
+keyboard = {{ installer_keyboard | to_json }}
+country = {{ installer_country | to_json }}
+fqdn = {{ pve_fqdn | to_json }}
+mailto = {{ installer_mailto | to_json }}
+timezone = {{ pve_timezone | to_json }}
+root-password-hashed = {{ installer_root_password_hash | to_json }}
+root-ssh-keys = {{ ssh_authorized_keys | to_json }}
+reboot-mode = {{ installer_reboot_mode | default('reboot') | to_json }}
+
+[network]
+{% if installer_network_source == 'from-answer' %}
+source = "from-answer"
+cidr = {{ pve_host_ip | to_json }}
+gateway = {{ pve_gateway | to_json }}
+dns = {{ pve_dns[0] | to_json }}
+{% for key, value in installer_nic_filter.items() %}
+filter.{{ key }} = {{ value | to_json }}
+{% endfor %}
+{% else %}
+source = "from-dhcp"
+{% endif %}
+
+[disk-setup]
+filesystem = {{ installer_filesystem | to_json }}
+filter-match = "all"
+{% for key, value in installer_disk_filter.items() %}
+filter.{{ key }} = {{ value | to_json }}
+{% endfor %}
+{% if installer_filesystem == 'zfs' %}
+zfs.raid = "raid0"
+{% endif %}
+{% for key, value in (installer_disk_options | default({})).items() %}
+{{ key }} = {{ value | to_json }}
+{% endfor %}

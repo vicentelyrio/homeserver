@@ -18,7 +18,7 @@ separate private inventory passed with `-i`. Everything here uses example values
 
 | Layer | What | How |
 |---|---|---|
-| 0. Install | ISO → booted PVE with root SSH key | Proxmox automated installer, `answer.toml` rendered from vars |
+| 0. Install | ISO → booted PVE with root SSH key | Proxmox automated installer, `answer.toml` rendered from vars (ADR 0006) |
 | 1. Host | repos, packages, SSH, network | Ansible roles `pve_base`, `pve_network` |
 | 2. Storage | assemble mdadm, fstab, base dirs | Ansible role `pve_storage` + read-only `discover.yml` |
 | 3. Backup | rustic (+ optional vzdump) | Ansible role `pve_backup` |
@@ -37,7 +37,7 @@ SOPS keys and secrets never live on the host.
 - **Never create, modify or wipe disks or arrays.** `pve_storage` only runs
   `mdadm --assemble --scan` when arrays are not active, writes `mdadm.conf`,
   mount points and fstab entries. The installer's disk filter must be a serial
-  or exact-model match; rendering refuses anything looser.
+  or WWN with no wildcards; rendering refuses anything looser (ADR 0006).
 - **App data never lives in a container rootfs.** Every app's state is a bind
   mount from host storage (`{{ data_root }}/appdata/<app>`). Losing the OS disk
   costs only a reinstall and a playbook run.
@@ -96,7 +96,7 @@ SOPS keys and secrets never live on the host.
     connectivity, cancel the rollback.
 13. **Unattended upgrades are Debian-security only.** PVE packages are only
     upgraded with `apt full-upgrade`, run explicitly. The subscription nag patch
-    is optional and off by default.
+    was dropped (fragile, unverifiable without a host; ADR 0006).
 14. **Hardware-agnostic storage.** `mdadm --assemble --scan` needs no array
     config. `playbooks/discover.yml` (read-only) prints `lsblk`/`blkid`/`mdadm`
     data plus a ready-to-paste `storage_mounts` block and installer disk-filter
@@ -147,10 +147,14 @@ homeserver/
 
 ## Inventory contract (documented in `inventories/example`)
 
-- Host: `pve_host_ip`, `pve_gateway`, `pve_dns`, `pve_bridge`, `pve_timezone`,
-  `pve_network_manage`, `ssh_authorized_keys`
-- Installer: `installer_disk_filter`, `installer_fqdn`, `installer_root_ssh_keys`,
-  `installer_country`, `installer_keyboard`, `installer_filesystem`
+- Host: `pve_fqdn`, `pve_host_ip`, `pve_gateway`, `pve_dns`, `pve_bridge`,
+  `pve_bridge_port`, `pve_timezone`, `pve_locale`, `pve_network_manage`,
+  `pve_network_rollback_seconds`, `pve_base_extra_packages`,
+  `ssh_authorized_keys`, `ssh_authorized_keys_exclusive`
+- Installer: `installer_disk_filter`, `installer_disk_options`, `installer_filesystem`,
+  `installer_network_source`, `installer_nic_filter`, `installer_country`,
+  `installer_keyboard`, `installer_mailto`, `installer_root_password_hash` (SOPS);
+  reuses `pve_fqdn`, `pve_timezone`, `ssh_authorized_keys`
 - Storage: `data_root`, `media_root`, `storage_mounts` (list of
   `{uuid, path, fstype, opts}`), `protected_paths`
 - Containers: `lxc_defaults`, `containers` (list: `vmid`, `hostname`, `ip`,
@@ -189,10 +193,11 @@ owner's input. The order favours getting the owner's server back.
 1. **Skeleton.** Layout, `ansible.cfg`, requirements, pre-commit, CI, ADRs for
    decisions already made, doc stubs. Acceptance: lint + syntax-check pass on
    the stub playbooks; the gitleaks canary detects a secret generated at test
-   time.
+   time. **Done.**
 2. **Install + host.** `installer/` (answer.toml template with strict disk
    filter, ISO build doc), `pve_base`, `pve_network` (opt-in). Acceptance: lint
    clean; `bootstrap.md` complete; the installer playbook refuses a loose filter.
+   **Done** (host roles not yet run against a real host).
 3. **Storage + backup.** `discover.yml`, `pve_storage`, `pve_backup` (rustic,
    hooks, timers, restore tasks). Acceptance: in the nested-PVE test VM, assemble
    is skipped when arrays are active and never creates arrays; rustic timer
@@ -208,7 +213,7 @@ owner's input. The order favours getting the owner's server back.
 - The rustic repo lives on the RAID, currently unreachable. Once the RAID is
   reachable: confirm the repo opens with the surviving credentials, then
   rewrite its config into the private inventory (SOPS).
-- There is no confirmed off-site copy. Strongly recommended: add a cold S3/B2
+- An off-site S3 copy exists (credentials survive); it becomes the `cold`
   repo in M3.
 - Hardware details (arrays, data disks, OS disk) come from `discover.yml` and
   the installer's `device-info` on the real machine.

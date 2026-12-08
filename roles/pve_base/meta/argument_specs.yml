@@ -1,0 +1,28 @@
+---
+argument_specs:
+  main:
+    short_description: Base configuration for a Proxmox VE 9 host
+    options:
+      pve_timezone:
+        type: str
+        required: true
+        description: tz database name, e.g. Europe/Lisbon.
+      ssh_authorized_keys:
+        type: list
+        elements: str
+        required: true
+        description: Public keys allowed to log in as root.
+      pve_base_packages:
+        type: list
+        elements: str
+        description: Base packages to install.
+      pve_base_extra_packages:
+        type: list
+        elements: str
+        description: Extra packages from the inventory.
+      pve_base_locale:
+        type: str
+        description: Locale to generate and set as default.
+      pve_base_ssh_exclusive:
+        type: bool
+        description: Remove root keys not listed in ssh_authorized_keys.

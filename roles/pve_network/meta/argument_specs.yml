@@ -1,0 +1,37 @@
+---
+argument_specs:
+  main:
+    short_description: Proxmox host networking
+    options:
+      pve_fqdn:
+        type: str
+        required: true
+        description: Host FQDN; must resolve to the host IP for pve-cluster.
+      pve_host_ip:
+        type: str
+        required: true
+        description: Host address in CIDR form, e.g. 192.0.2.10/24.
+      pve_gateway:
+        type: str
+        required: true
+        description: Default gateway.
+      pve_dns:
+        type: list
+        elements: str
+        required: true
+        description: DNS servers, written to /etc/resolv.conf.
+      pve_bridge:
+        type: str
+        default: vmbr0
+        description: Name of the VLAN-aware bridge.
+      pve_bridge_port:
+        type: str
+        description: Physical NIC enslaved to the bridge. Required when pve_network_manage is true.
+      pve_network_manage:
+        type: bool
+        default: false
+        description: Template /etc/network/interfaces and apply it with a timed rollback.
+      pve_network_rollback_seconds:
+        type: int
+        default: 300
+        description: Seconds before the previous config is restored if the run cannot confirm connectivity.

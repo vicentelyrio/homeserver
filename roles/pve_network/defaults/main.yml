@@ -1,0 +1,6 @@
+---
+pve_network_manage: false
+pve_network_rollback_seconds: 300
+pve_network_staging: /etc/network/interfaces.ansible
+pve_network_backup: /etc/network/interfaces.ansible-backup
+pve_network_rollback_unit: homelab-net-rollback

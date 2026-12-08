@@ -1,21 +1,34 @@
 ---
 # Per-host values for the Proxmox node `pve`.
 
-# --- Network (pve_network role; only applied when pve_network_manage: true) ---
-pve_network_manage: false # opt-in: the installer already writes a working config
+pve_fqdn: pve.example.com # must resolve to pve_host_ip (written to /etc/hosts)
+
+# --- Network (pve_network role) ---
+# /etc/network/interfaces is only templated when this is true: the installer
+# already writes a working config, and a mistake here can lock you out.
+pve_network_manage: false
 pve_host_ip: 192.0.2.10/24
 pve_gateway: 192.0.2.1
 pve_dns: [192.0.2.1]
 pve_bridge: vmbr0
 pve_bridge_port: eno1 # physical NIC enslaved to the bridge
+pve_network_rollback_seconds: 300 # previous config is restored unless the run confirms connectivity
 
-# --- Installer (playbooks/installer.yml renders installer/out/answer.toml) ---
-installer_fqdn: pve.example.com
-# The ONLY disk the installer may wipe. Must match a serial number or an exact
-# model; rendering refuses anything looser. Get values by booting the PVE ISO
-# debug shell and running: proxmox-auto-install-assistant device-info
+# --- Installer (playbooks/installer.yml renders installer/out/<host>/answer.toml) ---
+# The ONLY disk the installer may wipe. Must use ID_SERIAL, ID_SERIAL_SHORT or
+# ID_WWN with a full value (no wildcards); rendering refuses anything looser.
+# Get values from the PVE ISO's debug shell:
+#   proxmox-auto-install-assistant device-info -t disk
 installer_disk_filter:
-  ID_SERIAL: EXAMPLE-SERIAL-0000
-installer_filesystem: ext4
+  ID_SERIAL: EXAMPLE_SSD_SERIAL_0000
+installer_filesystem: ext4 # ext4 | xfs | zfs | btrfs (single disk)
+# Optional extra [disk-setup] keys, e.g. LVM sizing in GiB:
+installer_disk_options: {}
+#   lvm.swapsize: 4
+#   lvm.maxroot: 64
+installer_network_source: from-answer # from-answer uses pve_host_ip/gateway/dns; or from-dhcp
+installer_nic_filter: # udev properties of the management NIC (from-answer only)
+  ID_NET_NAME: eno1
 installer_country: us
 installer_keyboard: en-us
+installer_mailto: admin@example.com

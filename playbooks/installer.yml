@@ -1,0 +1,59 @@
+---
+# Renders installer/out/<host>/answer.toml on the controller. Touches nothing
+# remote. Build the ISO afterwards with installer/build-iso.sh.
+#
+#   ansible-playbook -i <private-inventory> playbooks/installer.yml
+- name: Render the Proxmox automated-installer answer file
+  hosts: proxmox
+  gather_facts: false
+  vars:
+    installer_out_dir: "{{ playbook_dir }}/../installer/out/{{ inventory_hostname }}"
+    # Only identifiers unique to one physical disk are accepted.
+    installer_unique_disk_keys: [ID_SERIAL, ID_SERIAL_SHORT, ID_WWN]
+  tasks:
+    - name: Refuse a disk filter that could match more than the OS disk
+      ansible.builtin.assert:
+        that:
+          - installer_disk_filter is mapping
+          - installer_disk_filter | length > 0
+          - installer_disk_filter.keys() | intersect(installer_unique_disk_keys) | length > 0
+          - installer_disk_filter.values() | map('string') | select('search', '[*?\[\]]') | list | length == 0
+          - installer_disk_filter.values() | map('string') | select('match', '^\s*$') | list | length == 0
+        fail_msg: >-
+          installer_disk_filter must include one of {{ installer_unique_disk_keys | join(', ') }}
+          with a full value and no glob characters (* ? [ ]). The installer WIPES every disk the
+          filter matches. Get values with: proxmox-auto-install-assistant device-info -t disk
+        quiet: true
+
+    - name: Check the remaining installer settings
+      ansible.builtin.assert:
+        that:
+          - installer_filesystem in ['ext4', 'xfs', 'zfs', 'btrfs']
+          - installer_network_source in ['from-answer', 'from-dhcp']
+          - installer_network_source == 'from-dhcp' or (installer_nic_filter is mapping and installer_nic_filter | length > 0)
+          - installer_root_password_hash is defined
+          - installer_root_password_hash is match('^\$(6|y|2[aby]|5)\$')
+          - ssh_authorized_keys | length > 0
+        fail_msg: >-
+          Check installer_filesystem, installer_network_source / installer_nic_filter,
+          ssh_authorized_keys, and installer_root_password_hash (a crypt hash from
+          `mkpasswd -m sha-512`, kept in SOPS).
+        quiet: true
+
+    - name: Create the output directory
+      ansible.builtin.file:
+        path: "{{ installer_out_dir }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+
+    - name: Render answer.toml
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../installer/templates/answer.toml.j2"
+        dest: "{{ installer_out_dir }}/answer.toml"
+        mode: "0600"
+      delegate_to: localhost
+
+    - name: Next step
+      ansible.builtin.debug:
+        msg: "Rendered {{ installer_out_dir }}/answer.toml. Build the ISO: installer/build-iso.sh <proxmox-ve.iso> {{ installer_out_dir }}/answer.toml"

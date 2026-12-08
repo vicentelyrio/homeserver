@@ -1,0 +1,15 @@
+---
+# Packages every host gets. Extend per inventory with pve_base_extra_packages.
+pve_base_packages:
+  - curl
+  - git
+  - htop
+  - rsync
+  - sqlite3
+  - tmux
+  - unattended-upgrades
+  - apt-listchanges
+  - vim
+pve_base_extra_packages: []
+pve_base_locale: "{{ pve_locale | default('en_US.UTF-8') }}"
+pve_base_ssh_exclusive: "{{ ssh_authorized_keys_exclusive | default(false) }}"

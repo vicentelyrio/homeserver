@@ -28,7 +28,9 @@ jobs:
       - name: ansible-lint
         run: ansible-lint
       - name: syntax-check
-        run: ansible-playbook --syntax-check playbooks/site.yml
+        run: ansible-playbook --syntax-check playbooks/site.yml playbooks/installer.yml
+      - name: Installer guard
+        run: tests/installer-guard.sh
 
   gitleaks:
     runs-on: ubuntu-latest

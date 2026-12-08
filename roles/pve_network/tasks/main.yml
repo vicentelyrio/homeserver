@@ -1,0 +1,21 @@
+---
+- name: Map the FQDN to the host IP (required by pve-cluster)
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\S+\s+{{ pve_fqdn | regex_escape }}(\s|$)'
+    line: "{{ pve_host_ip.split('/')[0] }} {{ pve_fqdn }} {{ pve_fqdn.split('.')[0] }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure DNS resolvers
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Manage /etc/network/interfaces
+  when: pve_network_manage | bool
+  ansible.builtin.include_tasks: interfaces.yml

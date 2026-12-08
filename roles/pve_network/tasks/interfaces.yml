@@ -1,0 +1,90 @@
+---
+# Safe apply: render to a staging file, syntax-check it, schedule a rollback,
+# swap it in, reload, confirm the controller can still reach the host, then
+# cancel the rollback. If the connection is lost, the old file comes back on
+# its own after pve_network_rollback_seconds.
+
+- name: Require the bridge port
+  ansible.builtin.assert:
+    that: pve_bridge_port | default('') | length > 0
+    fail_msg: pve_bridge_port must be set when pve_network_manage is true.
+    quiet: true
+
+- name: Refuse to run with pending web UI network changes
+  ansible.builtin.stat:
+    path: /etc/network/interfaces.new
+  register: pve_network_pending
+
+- name: Stop if the web UI has unapplied changes
+  ansible.builtin.assert:
+    that: not pve_network_pending.stat.exists
+    fail_msg: >-
+      /etc/network/interfaces.new exists (pending changes from the web UI).
+      Apply or revert them in the UI first.
+    quiet: true
+
+- name: Compare the desired config with the live file
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    owner: root
+    group: root
+    mode: "0644"
+  check_mode: true
+  register: pve_network_diff
+
+- name: Apply the new network config with a timed rollback
+  when:
+    - pve_network_diff is changed
+    - not ansible_check_mode
+  block:
+    - name: Render and syntax-check the staging file
+      ansible.builtin.template:
+        src: interfaces.j2
+        dest: "{{ pve_network_staging }}"
+        owner: root
+        group: root
+        mode: "0644"
+        validate: ifup --all --syntax-check --interfaces %s
+
+    - name: Back up the live config
+      ansible.builtin.copy:
+        src: /etc/network/interfaces
+        dest: "{{ pve_network_backup }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Clear a rollback unit left by an interrupted run
+      ansible.builtin.systemd_service:
+        name: "{{ pve_network_rollback_unit }}.{{ item }}"
+        state: stopped
+      loop: [timer, service]
+      failed_when: false
+
+    - name: Schedule the rollback
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit={{ pve_network_rollback_unit }}
+          - --on-active={{ pve_network_rollback_seconds }}
+          - /bin/sh
+          - -c
+          - cp {{ pve_network_backup }} /etc/network/interfaces && ifreload -a
+      changed_when: true
+
+    - name: Swap in the new config and reload
+      ansible.builtin.shell: cp {{ pve_network_staging }} /etc/network/interfaces && ifreload -a
+      async: 60
+      poll: 5
+      changed_when: true
+
+    - name: Confirm the host is still reachable
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+
+    - name: Cancel the rollback
+      ansible.builtin.systemd_service:
+        name: "{{ pve_network_rollback_unit }}.timer"
+        state: stopped

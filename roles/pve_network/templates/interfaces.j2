@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# Edits made in the Proxmox web UI will be overwritten by the next run.
+
+auto lo
+iface lo inet loopback
+
+iface {{ pve_bridge_port }} inet manual
+
+auto {{ pve_bridge }}
+iface {{ pve_bridge }} inet static
+	address {{ pve_host_ip }}
+	gateway {{ pve_gateway }}
+	bridge-ports {{ pve_bridge_port }}
+	bridge-stp off
+	bridge-fd 0
+	bridge-vlan-aware yes
+	bridge-vids 2-4094
+
+source /etc/network/interfaces.d/*

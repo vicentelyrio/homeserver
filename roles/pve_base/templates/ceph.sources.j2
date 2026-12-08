@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# Disabled: Ceph is not used on this single-node host.
+Types: deb
+URIs: http://download.proxmox.com/debian/ceph-tentacle
+Suites: {{ ansible_facts['distribution_release'] }}
+Components: no-subscription
+Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+Enabled: no
