@@ -1,0 +1,63 @@
+---
+# Restore a path from a rustic snapshot. Refuses to write into a non-empty
+# target unless restore_force=true. Run backup.yml first so the profiles exist.
+#
+#   ansible-playbook -i <inv> playbooks/restore.yml \
+#     -e restore_repo=local -e restore_path=/srv/data/appdata
+#     [-e restore_target=/srv/data/appdata] [-e restore_snapshot=latest]
+#
+# List what exists first, on the host:  rustic -P local snapshots
+- name: Restore from a rustic snapshot
+  hosts: proxmox
+  gather_facts: false
+  vars:
+    restore_snapshot: latest
+    restore_target: "{{ restore_path }}"
+    restore_force: false
+  tasks:
+    - name: Check the arguments
+      ansible.builtin.assert:
+        that:
+          - restore_repo is defined and restore_repo in rustic_repos
+          - restore_path is defined and restore_path is match('^/')
+          - restore_target is match('^/')
+        fail_msg: Pass restore_repo (one of {{ rustic_repos.keys() | list }}) and an absolute restore_path.
+        quiet: true
+
+    - name: Look at the target
+      ansible.builtin.find:
+        paths: "{{ restore_target }}"
+        file_type: any
+        hidden: true
+      register: restore_target_contents
+      failed_when: false
+
+    - name: Refuse to overwrite existing data
+      ansible.builtin.assert:
+        that: restore_force | bool or (restore_target_contents.matched | default(0)) == 0
+        fail_msg: >-
+          {{ restore_target }} is not empty. Restore to an empty path and move the
+          files yourself, or pass -e restore_force=true to overwrite.
+        quiet: true
+
+    - name: Show the snapshot that will be used
+      ansible.builtin.command:
+        argv: [rustic, -P, "{{ restore_repo }}", snapshots, "{{ restore_snapshot }}"]
+      register: restore_snapshot_info
+      changed_when: false
+      check_mode: false
+
+    - name: Snapshot
+      ansible.builtin.debug:
+        var: restore_snapshot_info.stdout_lines
+
+    - name: Restore
+      ansible.builtin.command:
+        argv:
+          - rustic
+          - -P
+          - "{{ restore_repo }}"
+          - restore
+          - "{{ restore_snapshot }}:{{ restore_path }}"
+          - "{{ restore_target }}"
+      changed_when: true

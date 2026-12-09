@@ -22,34 +22,57 @@ storage_mounts:
   - uuid: 00000000-0000-0000-0000-000000000001
     path: /srv/data
     fstype: ext4
-    opts: defaults,noatime
+    opts: defaults,noatime,nofail
   - uuid: 00000000-0000-0000-0000-000000000002
     path: /srv/media
     fstype: ext4
-    opts: defaults,noatime
+    opts: defaults,noatime,nofail
+# Proxmox directory storages (only needed for vzdump).
+pve_storage_dirs:
+  - { id: backups, path: "{{ data_root }}/backups/vzdump", content: backup, mountpoint: "{{ data_root }}" }
 # Paths no role will ever delete, prune or chown recursively.
 protected_paths:
   - /srv/data
   - /srv/media
 
 # --- Backup (pve_backup) ---
-rustic_version: "0.0.0" # pinned in M3
+rustic_version: "0.12.0"
+# SHA-256 of rustic-v<version>-x86_64-unknown-linux-musl.tar.gz (the release's .sha256 file).
+rustic_sha256: c7dc0772bb6e81f9acdcd7c2642c076c99455b20e3a57b2dfc1b7caee0035184
 rustic_schedule: "*-*-* 03:00:00" # systemd OnCalendar
 rustic_keep_daily: 7
 rustic_keep_weekly: 4
 rustic_keep_monthly: 12
-# Hot repo is local and fast; cold repo is off-site. Credentials are in SOPS.
+# Paths backed up to every repository. Media is left out on purpose
+# (re-obtainable, and large for off-site storage).
+rustic_sources:
+  - "{{ data_root }}/appdata"
+  - "{{ data_root }}/backups/dumps" # database dumps written by pre-backup hooks
+  - "{{ data_root }}/files"
+  - /etc/pve
+  - /etc/network/interfaces
+  - /var/backups/homelab # PVE config.db copy (built-in hook)
+# Live database files are skipped: their pre-backup dumps are backed up instead.
+rustic_excludes:
+  - "{{ data_root }}/appdata/immich/postgres"
+# Repositories by rustic profile name. Every repo gets every source unless it
+# sets its own `sources`. Repositories are never initialised automatically.
 rustic_repos:
-  hot:
-    repository: /srv/data/backups/rustic
-  cold:
+  local: # fast restores; on the RAID, outside every source above
+    repository: "{{ data_root }}/backups/rustic"
+    password: "{{ rustic_password }}"
+  offsite: # survives losing the whole server
     repository: opendal:s3
+    password: "{{ rustic_password }}"
     options:
       bucket: example-bucket
       root: /homelab
       endpoint: https://s3.example.com
       region: auto
+      access_key_id: "{{ rustic_s3_access_key_id }}"
+      secret_access_key: "{{ rustic_s3_secret_access_key }}"
 vzdump_enabled: false # bind mounts are never in vzdump; rootfs is rebuildable
+vzdump_storage: backups # see pve_storage_dirs
 vzdump_schedule: "sun 02:00"
 vzdump_keep: 2
 
@@ -102,8 +125,43 @@ containers:
     hostname: edge
     ip: 192.0.2.23/24
     cores: 1
-    memory: 512
+    memory: 1024
     disk: 4
-    mounts: []
+    mounts:
+      - { src: "{{ data_root }}/appdata/traefik", dst: /opt/traefik/data }
     devices: []
-    apps: [cloudflared]
+    apps: [cloudflared, traefik]
+  - vmid: 104
+    hostname: files
+    ip: 192.0.2.24/24
+    cores: 2
+    memory: 2048
+    disk: 8
+    mounts:
+      - { src: "{{ data_root }}/appdata/attic", dst: /opt/attic/data }
+      # Drives: user-file folders only, never appdata/ or backups/.
+      - { src: "{{ data_root }}/files", dst: /mnt/drives/files } # compose maps /mnt/drives/<name> to /data/roots/<name>
+      - { src: "{{ media_root }}", dst: /mnt/drives/media }
+    devices: []
+    apps: [attic]
+  - vmid: 105
+    hostname: games
+    ip: 192.0.2.25/24
+    cores: 4
+    memory: 6144
+    disk: 8
+    mounts:
+      - { src: "{{ data_root }}/appdata/minecraft", dst: /opt/minecraft/data }
+    devices:
+      - { path: /dev/net/tun } # Tailscale
+    apps: [minecraft]
+
+# --- Reverse proxy (Traefik in the edge container) ---
+# LAN names: https://<name>.<lan_domain>. Add one public Cloudflare DNS record
+# `*.<lan_domain>` pointing to the edge container's LAN IP.
+lan_domain: home.example.com
+proxy_routes:
+  - { name: photos, url: "http://192.0.2.20:2283" }
+  - { name: plex, url: "http://192.0.2.21:32400" }
+  - { name: home, url: "http://192.0.2.22:8123" }
+  - { name: files, url: "http://192.0.2.24:4000" }

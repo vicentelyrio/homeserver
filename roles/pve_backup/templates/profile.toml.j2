@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+# rustic profile "{{ item.key }}". Use: rustic -P {{ item.key }} <command>
+{% set repo = item.value %}
+
+[repository]
+repository = {{ repo.repository | to_json }}
+password-file = {{ (pve_backup_config_dir ~ '/' ~ item.key ~ '.pass') | to_json }}
+{% if repo.options | default({}) %}
+
+[repository.options]
+{% for key, value in repo.options.items() %}
+{{ key }} = {{ value | string | to_json }}
+{% endfor %}
+{% endif %}
+
+[backup]
+exclude-if-present = {{ pve_backup_exclude_if_present | to_json }}
+# Excludes are absolute paths rendered as `!**<path>`, which matches them no
+# matter how rustic anchors patterns. Verify with: rustic -P <repo> backup --dry-run
+globs = {{ rustic_excludes | default([]) | map('regex_replace', '^/*', '!**/') | list | to_json }}
+
+[[backup.snapshots]]
+sources = {{ repo.sources | default(rustic_sources) | to_json }}
+
+[forget]
+keep-daily = {{ rustic_keep_daily }}
+keep-weekly = {{ rustic_keep_weekly }}
+keep-monthly = {{ rustic_keep_monthly }}
+prune = true

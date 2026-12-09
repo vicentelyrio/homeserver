@@ -28,9 +28,13 @@ jobs:
       - name: ansible-lint
         run: ansible-lint
       - name: syntax-check
-        run: ansible-playbook --syntax-check playbooks/site.yml playbooks/installer.yml
+        run: ansible-playbook --syntax-check playbooks/site.yml playbooks/installer.yml playbooks/discover.yml playbooks/restore.yml
       - name: Installer guard
         run: tests/installer-guard.sh
+      - name: Backup guard and template render
+        run: |
+          tests/backup-guard.sh
+          RENDER_DIR="$(mktemp -d)" ansible-playbook -i inventories/example tests/render-backup.yml
 
   gitleaks:
     runs-on: ubuntu-latest

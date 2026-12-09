@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+# Generated from `mdadm --detail --scan` (active arrays only). Arrays are never
+# created here; see docs/bootstrap.md.
+HOMEHOST <system>
+MAILADDR {{ pve_storage_mdadm_mailaddr }}
+
+{% for line in pve_storage_arrays | sort %}
+{{ line }}
+{% endfor %}

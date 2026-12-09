@@ -1,0 +1,99 @@
+---
+- name: Create config and hook directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ pve_backup_config_dir }}", mode: "0700" }
+    - { path: "{{ pve_backup_hooks_dir }}", mode: "0755" }
+    - { path: "{{ pve_backup_hooks_dir }}/pre.d", mode: "0755" }
+    - { path: "{{ pve_backup_hooks_dir }}/post.d", mode: "0755" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Write repository passwords
+  ansible.builtin.copy:
+    dest: "{{ pve_backup_config_dir }}/{{ item.key }}.pass"
+    content: "{{ item.value.password }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ rustic_repos | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Write rustic profiles (may hold backend credentials)
+  ansible.builtin.template:
+    src: profile.toml.j2
+    dest: "{{ pve_backup_config_dir }}/{{ item.key }}.toml"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ rustic_repos | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Install the backup script and built-in hooks
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - { src: homelab-backup.j2, dest: /usr/local/sbin/homelab-backup }
+    - { src: 10-pve-config.j2, dest: "{{ pve_backup_hooks_dir }}/pre.d/10-pve-config" }
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Install systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - homelab-backup.service
+    - homelab-backup.timer
+    - homelab-backup-check.service
+    - homelab-backup-check.timer
+  notify: Reload systemd
+
+- name: Apply unit changes before enabling timers
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the backup timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - homelab-backup.timer
+    - homelab-backup-check.timer
+
+# Repositories are never initialised automatically: pointing a profile at the
+# wrong path must not create a fresh, empty repo next to the real one.
+- name: Check that local repositories are initialised
+  ansible.builtin.stat:
+    path: "{{ item.value.repository }}/config"
+  loop: "{{ rustic_repos | dict2items | selectattr('value.repository', 'match', '^/') }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: pve_backup_repo_config
+
+- name: Report uninitialised local repositories
+  ansible.builtin.debug:
+    msg: >-
+      Repository '{{ item.item.key }}' at {{ item.item.value.repository }} is not
+      initialised. If this path is right, run once on the host:
+      rustic -P {{ item.item.key }} init
+  loop: "{{ pve_backup_repo_config.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: not item.stat.exists

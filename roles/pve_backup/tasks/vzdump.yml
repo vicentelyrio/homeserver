@@ -1,0 +1,43 @@
+---
+# vzdump captures container rootfs and config only: bind mounts (all app
+# data) are never included. Optional; rustic is the real backup.
+- name: Require a vzdump storage
+  ansible.builtin.assert:
+    that: vzdump_storage | default('') | length > 0
+    fail_msg: Set vzdump_storage (register it with pve_storage_dirs, content backup).
+    quiet: true
+
+- name: Read backup jobs
+  ansible.builtin.command: pvesh get /cluster/backup --output-format json
+  register: pve_backup_jobs
+  changed_when: false
+  check_mode: false
+
+- name: Create or update the vzdump job
+  vars:
+    pve_backup_job: "{{ pve_backup_jobs.stdout | from_json | selectattr('id', 'equalto', 'homelab-vzdump') | first | default({}) }}"
+    pve_backup_job_args:
+      - --schedule
+      - "{{ vzdump_schedule }}"
+      - --storage
+      - "{{ vzdump_storage }}"
+      - --all
+      - "1"
+      - --mode
+      - snapshot
+      - --compress
+      - zstd
+      - --prune-backups
+      - "keep-last={{ vzdump_keep }}"
+      - --enabled
+      - "1"
+  ansible.builtin.command:
+    argv: >-
+      {{ (['pvesh', 'set', '/cluster/backup/homelab-vzdump'] if pve_backup_job else
+          ['pvesh', 'create', '/cluster/backup', '--id', 'homelab-vzdump'])
+         + pve_backup_job_args }}
+  when: >-
+    not pve_backup_job
+    or pve_backup_job.schedule | default('') != vzdump_schedule
+    or pve_backup_job.storage | default('') != vzdump_storage
+  changed_when: true

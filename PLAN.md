@@ -71,7 +71,7 @@ SOPS keys and secrets never live on the host.
    App dirs on the host are created owned by `100000 + <uid inside container>`,
    set per app in vars. `/dev/dri` passthrough uses `devN: ...,gid=<gid>` with
    the container's `render` gid. (ADR 0005)
-6. **cloudflared runs as a compose app in its own small LXC**, never on the
+6. **cloudflared runs as a compose app in the `edge` LXC**, never on the
    hypervisor. Tunnel routes are managed in Cloudflare (later: `tofu/`).
 7. **Containers carry an `apps:` list.** One app per LXC or a group per LXC
    (e.g. Plex with *arr apps sharing a media mount) is an inventory choice, not
@@ -86,11 +86,15 @@ SOPS keys and secrets never live on the host.
 10. **`.env` values are single-quoted** (Compose treats single-quoted dotenv
     values literally), via a filter that also handles embedded `'`. This
     replaces `$` → `$$` escaping. A test covers Argon2-style hashes.
-11. **Backups:** rustic is the real backup. Sources: `appdata`, DB dumps,
-    `/etc/pve` (via an `sqlite3 .backup` of `config.db`), `/etc/network/interfaces`,
-    and the rustic config itself. Hot repo (local) + cold repo (off-site S3) as
-    vars. vzdump is optional and off by default: it never includes bind mounts,
-    so it only captures rebuildable rootfs.
+11. **Backups:** rustic is the real backup, to two independent repos named
+    `local` (on the RAID) and `offsite` (S3). Not "hot/cold": in rustic that
+    means a split cold-storage repo. Sources: `appdata`, user files, DB dumps,
+    `/etc/pve`, `/etc/network/interfaces`, a `sqlite3 .backup` of `config.db`.
+    The rustic config is not a source: the private inventory is its backup.
+    Repos are never initialised automatically, and a local repo inside a
+    source is refused. Pre/post hooks are `run-parts` dirs that apps add
+    scripts to. vzdump is optional and off by default: it never includes bind
+    mounts, so it only captures rebuildable rootfs.
 12. **`pve_network` is opt-in** (`pve_network_manage: false` by default). When
     enabled: validate, schedule a timed rollback, `ifreload -a`, check
     connectivity, cancel the rollback.
@@ -103,6 +107,27 @@ SOPS keys and secrets never live on the host.
     candidates.
 15. **Drift:** document a scheduled `site.yml --check --diff` run from the
     controller that alerts when it would change something.
+16. **Friendly LAN names via Traefik** in the `edge` LXC (replaces Nginx
+    Proxy Manager). Official image (no custom build), Cloudflare DNS-01 for a
+    wildcard cert `*.<lan_domain>`, routes generated from a `proxy_routes` var
+    by the file provider. One public Cloudflare DNS record
+    `*.<lan_domain> → <edge LAN IP>` makes the names resolve with no router
+    config. Public access stays on Cloudflare Tunnel; LAN traffic never
+    hairpins through Cloudflare (which caps uploads at 100 MB, breaking large
+    Immich video uploads).
+17. **attic** (the owner's file vault, `ghcr.io/vicentelyrio/attic`) is a
+    `compose_app` in a `files` LXC. Drives are bind mounts of user-file folders
+    on the RAID, read-write. The role refuses drives under `appdata/` or
+    `backups/`, so attic can never touch app state or the rustic repo. Its
+    `config.toml` is templated (`secure_cookies = true` behind HTTPS).
+18. **Minecraft** (Java, vanilla, `itzg/minecraft-server`) is a `compose_app` in
+    a `games` LXC. No port forward: players join over **Tailscale** (sidecar
+    container, node shared with friends' tailnets), plus `online-mode`,
+    whitelist and `enforce-whitelist` as defense in depth. Backup hook uses RCON
+    `save-off`/`save-all` before rustic and `save-on` after.
+19. **Home Assistant** starts empty as Docker in LXC (`network_mode: host` for
+    discovery). Add-ons later become extra services in its compose file;
+    nothing is in it yet, so moving to HA OS later costs nothing.
 
 ## Repo layout
 
@@ -129,6 +154,7 @@ homeserver/
 │   ├── site.yml               # imports all below, in order
 │   ├── installer.yml          # renders answer.toml on the controller (M2)
 │   ├── discover.yml           # read-only hardware report (M3)
+│   ├── restore.yml            # restore a path from a rustic snapshot (M3)
 │   ├── host.yml  storage.yml  backup.yml  containers.yml  apps.yml
 ├── roles/
 │   ├── pve_base  pve_network  pve_storage  pve_backup
@@ -156,13 +182,20 @@ homeserver/
   `installer_keyboard`, `installer_mailto`, `installer_root_password_hash` (SOPS);
   reuses `pve_fqdn`, `pve_timezone`, `ssh_authorized_keys`
 - Storage: `data_root`, `media_root`, `storage_mounts` (list of
-  `{uuid, path, fstype, opts}`), `protected_paths`
+  `{uuid, path, fstype, opts}`; `nofail` always added), `protected_paths`,
+  `pve_storage_dirs`
 - Containers: `lxc_defaults`, `containers` (list: `vmid`, `hostname`, `ip`,
   `cores`, `memory`, `disk`, `mounts`, `devices`, `apps`)
-- Backup: `rustic_repos` (hot/cold), `rustic_password` (SOPS),
-  `rustic_s3_*` (SOPS), `rustic_schedule`, `rustic_keep_*`, `vzdump_enabled`,
+- Backup: `rustic_version`, `rustic_sha256`, `rustic_repos` (by profile name:
+  `repository`, `password`, `options`, optional `sources`), `rustic_sources`,
+  `rustic_excludes`, `rustic_password` (SOPS), `rustic_s3_*` (SOPS),
+  `rustic_schedule`, `rustic_keep_*`, `vzdump_enabled`, `vzdump_storage`,
   `vzdump_keep`, `vzdump_schedule`
-- Apps: `group_vars/all/apps/<app>.yml`; `cloudflared_token` (SOPS)
+- Proxy: `lan_domain`, `proxy_routes` (list of `{name, url}`),
+  `cloudflare_dns_api_token` (SOPS)
+- Apps: `group_vars/all/apps/<app>.yml`; secrets in SOPS: `cloudflared_token`,
+  `attic_owner_password_hash`, `minecraft_rcon_password`, `tailscale_authkey`,
+  `plex_claim_token`, `immich_db_password`
 
 ## Pinned versions (looked up 2026-12-08)
 
@@ -174,6 +207,7 @@ homeserver/
 | community.docker | 5.4.1 |
 | community.general | 14.1.0 |
 | ansible.posix | 2.2.2 |
+| rustic | 0.12.0 (x86_64 musl, sha256 pinned) |
 | paramiko | 5.1.0 |
 | ansible-lint | 26.11.1 |
 | yamllint | 1.38.0 |
@@ -182,8 +216,8 @@ homeserver/
 | sops / age (controller tools) | 3.13.3 / 1.4.0 |
 | LXC template | `debian-13-standard_13.6-1_amd64.tar.zst` |
 
-Docker images (Immich, Plex, Home Assistant, cloudflared) are looked up and
-pinned when M5 starts.
+Docker images (Immich, Plex, Home Assistant, attic, Minecraft, Tailscale,
+cloudflared, Traefik) are looked up and pinned when M5 starts.
 
 ## Milestones
 
@@ -201,11 +235,14 @@ owner's input. The order favours getting the owner's server back.
 3. **Storage + backup.** `discover.yml`, `pve_storage`, `pve_backup` (rustic,
    hooks, timers, restore tasks). Acceptance: in the nested-PVE test VM, assemble
    is skipped when arrays are active and never creates arrays; rustic timer
-   renders; a restore round-trip works.
+   renders; a restore round-trip works. **Built**: CI-level tests pass; the
+   VM test in docs/testing.md is pending (needs a hypervisor). The LXC
+   template download moved to the `lxc` role (M4).
 4. **Containers.** `lxc` (pct, idmap, devices), `docker`. Acceptance: two
    example containers created; a second run reports no changes.
-5. **Apps.** `compose_app` (+ dotenv filter and tests), `app_immich`, Plex, Home
-   Assistant and cloudflared as `compose_app` instances. Renovate config.
+5. **Apps.** `compose_app` (+ dotenv filter and tests), `app_immich`; Plex, Home
+   Assistant, attic, Minecraft (+ Tailscale), cloudflared and Traefik as
+   `compose_app` instances. Renovate config.
 6. **Docs.** `restore.md` end to end, `testing.md`, drift check.
 
 ## Open items for the owner

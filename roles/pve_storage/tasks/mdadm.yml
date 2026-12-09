@@ -1,0 +1,78 @@
+---
+# Safety: the only mdadm commands used are --examine, --detail and
+# --assemble --scan. Nothing here can create, grow or wipe an array.
+
+- name: Install mdadm
+  ansible.builtin.apt:
+    name: mdadm
+    state: present
+
+- name: Find arrays described by on-disk metadata
+  ansible.builtin.command: mdadm --examine --scan
+  register: pve_storage_examine
+  changed_when: false
+  check_mode: false
+
+- name: Find active arrays
+  ansible.builtin.command: mdadm --detail --scan
+  register: pve_storage_detail
+  changed_when: false
+  check_mode: false
+
+- name: Work out which arrays are not running
+  ansible.builtin.set_fact:
+    pve_storage_inactive: >-
+      {{ pve_storage_examine.stdout | regex_findall('UUID=(\S+)')
+         | difference(pve_storage_detail.stdout | regex_findall('UUID=(\S+)')) }}
+
+- name: Assemble arrays that are not running (never creates arrays)
+  ansible.builtin.command: mdadm --assemble --scan
+  when: pve_storage_inactive | length > 0
+  register: pve_storage_assemble
+  changed_when: true
+  # mdadm exits non-zero when some arrays were already running; the next
+  # task checks the result instead.
+  failed_when: false
+
+- name: Re-read active arrays
+  ansible.builtin.command: mdadm --detail --scan
+  register: pve_storage_detail
+  changed_when: false
+  check_mode: false
+
+- name: Check that every array on disk is now running
+  ansible.builtin.assert:
+    that: >-
+      ansible_check_mode or
+      (pve_storage_examine.stdout | regex_findall('UUID=(\S+)')
+       | difference(pve_storage_detail.stdout | regex_findall('UUID=(\S+)'))
+       | length == 0)
+    fail_msg: >-
+      Some arrays did not assemble: {{ pve_storage_inactive }}.
+      Output: {{ pve_storage_assemble.stderr | default('') }}.
+      Investigate by hand; this role will not force or create anything.
+    quiet: true
+
+- name: Read /proc/mdstat
+  ansible.builtin.slurp:
+    src: /proc/mdstat
+  register: pve_storage_mdstat
+
+- name: Warn about degraded arrays
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: an array is degraded (a member is missing). Data is still
+      readable, but replace the disk soon. /proc/mdstat:
+      {{ pve_storage_mdstat.content | b64decode }}
+  when: pve_storage_mdstat.content | b64decode is search('\[U*_+U*\]')
+
+- name: Persist arrays in mdadm.conf
+  vars:
+    pve_storage_arrays: "{{ pve_storage_detail.stdout_lines | select('match', '^ARRAY ') | list }}"
+  ansible.builtin.template:
+    src: mdadm.conf.j2
+    dest: /etc/mdadm/mdadm.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Update initramfs

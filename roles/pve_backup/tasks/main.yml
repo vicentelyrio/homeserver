@@ -1,0 +1,13 @@
+---
+- name: Validate the backup settings
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Install rustic
+  ansible.builtin.include_tasks: install.yml
+
+- name: Configure rustic
+  ansible.builtin.include_tasks: config.yml
+
+- name: Configure vzdump
+  ansible.builtin.include_tasks: vzdump.yml
+  when: vzdump_enabled | default(false) | bool

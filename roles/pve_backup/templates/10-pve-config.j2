@@ -1,0 +1,8 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Consistent copy of the Proxmox cluster database (the source of /etc/pve).
+set -eu
+dest={{ pve_backup_pve_dump_dir | quote }}
+mkdir -p "$dest"
+sqlite3 /var/lib/pve-cluster/config.db ".backup '$dest/config.db.tmp'"
+mv "$dest/config.db.tmp" "$dest/config.db"

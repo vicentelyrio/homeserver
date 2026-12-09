@@ -1,0 +1,8 @@
+---
+pve_backup_rustic_bin: /usr/local/bin/rustic
+pve_backup_config_dir: /etc/rustic
+pve_backup_hooks_dir: /etc/homelab/backup-hooks
+# Staging area for the built-in PVE config dump (a rustic source).
+pve_backup_pve_dump_dir: /var/backups/homelab/pve
+pve_backup_check_schedule: "Sun *-*-* 05:00:00"
+pve_backup_exclude_if_present: [".nobackup", "CACHEDIR.TAG"]

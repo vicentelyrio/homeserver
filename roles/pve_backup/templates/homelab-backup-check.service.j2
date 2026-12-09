@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Homelab backup repository check (rustic)
+Wants=network-online.target
+After=network-online.target homelab-backup.service
+RequiresMountsFor={{ data_root }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup check
+Nice=10
+IOSchedulingClass=idle

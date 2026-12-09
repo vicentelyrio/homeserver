@@ -1,0 +1,11 @@
+---
+- name: Assemble existing mdadm arrays
+  ansible.builtin.include_tasks: mdadm.yml
+  when: pve_storage_mdadm | bool
+
+- name: Mount data filesystems
+  ansible.builtin.include_tasks: mounts.yml
+
+- name: Register directory storages in Proxmox
+  ansible.builtin.include_tasks: pvesm.yml
+  when: pve_storage_dirs | length > 0

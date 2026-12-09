@@ -1,0 +1,57 @@
+---
+argument_specs:
+  main:
+    short_description: rustic backups and optional vzdump
+    options:
+      rustic_version:
+        type: str
+        required: true
+        description: rustic release to install, without the leading v.
+      rustic_sha256:
+        type: str
+        required: true
+        description: SHA-256 of the x86_64 musl release tarball for rustic_version.
+      rustic_repos:
+        type: dict
+        required: true
+        description: >-
+          Repositories by profile name (e.g. local, offsite). Each has `repository`,
+          `password` (from SOPS), optional `options` (opendal settings incl. credentials)
+          and optional `sources` overriding rustic_sources.
+      rustic_sources:
+        type: list
+        elements: str
+        required: true
+        description: Paths backed up to every repository.
+      rustic_excludes:
+        type: list
+        elements: str
+        description: Absolute paths to skip (rendered as rustic `!**/<path>` globs).
+      rustic_schedule:
+        type: str
+        required: true
+        description: systemd OnCalendar for the nightly backup.
+      rustic_keep_daily:
+        type: int
+        required: true
+        description: Daily snapshots to keep.
+      rustic_keep_weekly:
+        type: int
+        required: true
+        description: Weekly snapshots to keep.
+      rustic_keep_monthly:
+        type: int
+        required: true
+        description: Monthly snapshots to keep.
+      vzdump_enabled:
+        type: bool
+        description: Create a vzdump job for all guests (rootfs only; bind mounts are never included).
+      vzdump_storage:
+        type: str
+        description: Proxmox storage id for vzdump (register it with pve_storage_dirs).
+      vzdump_schedule:
+        type: str
+        description: Proxmox calendar event for vzdump.
+      vzdump_keep:
+        type: int
+        description: vzdump archives to keep per guest.

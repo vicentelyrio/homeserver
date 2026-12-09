@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: homeserver
+  description: rustic backups (local + off-site repos, hooks, systemd timers) and optional vzdump
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: Assemble existing arrays and mount data filesystems
+    options:
+      data_root:
+        type: str
+        required: true
+        description: Main data mount; appdata and backups live under it.
+      storage_mounts:
+        type: list
+        elements: dict
+        required: true
+        description: Filesystems to mount by UUID.
+        options:
+          uuid:
+            type: str
+            required: true
+            description: Filesystem UUID (from discover.yml or blkid).
+          path:
+            type: str
+            required: true
+            description: Mount point.
+          fstype:
+            type: str
+            required: true
+            description: Filesystem type, e.g. ext4.
+          opts:
+            type: str
+            description: Mount options. `nofail` is always added so a missing disk cannot block boot.
+      pve_storage_mdadm:
+        type: bool
+        description: Assemble existing arrays and manage mdadm.conf.
+      pve_storage_mdadm_mailaddr:
+        type: str
+        description: MAILADDR for mdadm monitor alerts.
+      pve_storage_base_dirs:
+        type: list
+        elements: str
+        description: Directories to create if missing.
+      pve_storage_dirs:
+        type: list
+        elements: dict
+        description: Directory storages to register in Proxmox (id, path, content).

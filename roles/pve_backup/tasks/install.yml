@@ -1,0 +1,35 @@
+---
+- name: Read the installed rustic version
+  ansible.builtin.command: "{{ pve_backup_rustic_bin }} --version"
+  register: pve_backup_rustic_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install rustic {{ rustic_version }}
+  when: rustic_version not in (pve_backup_rustic_installed.stdout | default(''))
+  vars:
+    pve_backup_asset: "rustic-v{{ rustic_version }}-x86_64-unknown-linux-musl.tar.gz"
+  block:
+    - name: Download the release (checksum-verified)
+      ansible.builtin.get_url:
+        url: "https://github.com/rustic-rs/rustic/releases/download/v{{ rustic_version }}/{{ pve_backup_asset }}"
+        dest: "/tmp/{{ pve_backup_asset }}"
+        checksum: "sha256:{{ rustic_sha256 }}"
+        mode: "0600"
+
+    - name: Extract the binary
+      ansible.builtin.unarchive:
+        src: "/tmp/{{ pve_backup_asset }}"
+        dest: "{{ pve_backup_rustic_bin | dirname }}"
+        remote_src: true
+        include: [rustic]
+        owner: root
+        group: root
+        mode: "0755"
+      when: not ansible_check_mode
+
+    - name: Remove the download
+      ansible.builtin.file:
+        path: "/tmp/{{ pve_backup_asset }}"
+        state: absent

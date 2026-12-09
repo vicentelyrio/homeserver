@@ -1,0 +1,55 @@
+---
+# Renders the pve_backup templates from the example inventory on the
+# controller and checks them: TOML parses, shell scripts pass `bash -n`.
+#   ansible-playbook -i inventories/example tests/render-backup.yml
+- name: Render backup templates
+  hosts: pve
+  gather_facts: false
+  vars:
+    rustic_password: example-password
+    rustic_s3_access_key_id: example-key-id
+    rustic_s3_secret_access_key: example-secret
+    render_dir: "{{ lookup('env', 'RENDER_DIR') | default('/tmp/homeserver-render', true) }}"
+    pve_backup_role: "{{ playbook_dir }}/../roles/pve_backup"
+  tasks:
+    - name: Load role defaults
+      ansible.builtin.include_vars: "{{ pve_backup_role }}/defaults/main.yml"
+
+    - name: Create the output dir
+      ansible.builtin.file:
+        path: "{{ render_dir }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+
+    - name: Render profiles
+      ansible.builtin.template:
+        src: "{{ pve_backup_role }}/templates/profile.toml.j2"
+        dest: "{{ render_dir }}/{{ item.key }}.toml"
+        mode: "0600"
+      loop: "{{ rustic_repos | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      delegate_to: localhost
+
+    - name: Render scripts
+      ansible.builtin.template:
+        src: "{{ pve_backup_role }}/templates/{{ item }}.j2"
+        dest: "{{ render_dir }}/{{ item }}"
+        mode: "0700"
+      loop: [homelab-backup, 10-pve-config]
+      delegate_to: localhost
+
+    - name: Parse profiles as TOML
+      ansible.builtin.command:
+        argv: [python3, -c, "import sys,tomllib; tomllib.load(open(sys.argv[1],'rb'))", "{{ render_dir }}/{{ item }}.toml"]
+      loop: "{{ rustic_repos.keys() | list }}"
+      changed_when: false
+      delegate_to: localhost
+
+    - name: Syntax-check scripts
+      ansible.builtin.command:
+        argv: [bash, -n, "{{ render_dir }}/{{ item }}"]
+      loop: [homelab-backup, 10-pve-config]
+      changed_when: false
+      delegate_to: localhost

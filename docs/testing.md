@@ -1,6 +1,45 @@
 # Testing
 
-- **CI** (every push): yamllint, ansible-lint, `--syntax-check`, gitleaks on
-  the full history, and a canary proving gitleaks blocks a planted secret.
-- **Integration** (manual, milestone 3): a disposable nested Proxmox VM with
-  loop-device mdadm arrays. Documented when storage lands.
+## CI (every push)
+
+- yamllint, ansible-lint (production profile), `--syntax-check` of every playbook
+- gitleaks on the full history, plus a canary proving it blocks a planted secret
+- `tests/installer-guard.sh`: the answer file renders as valid TOML and loose
+  disk filters are refused
+- `tests/backup-guard.sh` + `tests/render-backup.yml`: rustic profiles render as
+  valid TOML, scripts pass `bash -n`, and a local repository inside a backup
+  source (or one without a password) is refused
+
+Run all of it locally with `make check`.
+
+## Integration: a disposable Proxmox VM
+
+Roles that touch disks are tested on a throwaway Proxmox VE VM, never on the
+real host. The test VM is the **only** place where arrays are created, by hand.
+
+1. On any hypervisor (the real PVE host, or libvirt on a laptop), create a VM
+   with 4 GB RAM, nested virtualization on, one 32 GB OS disk and **two extra
+   8 GB disks**. Install PVE 9 into it with the automated installer
+   (docs/bootstrap.md), using the OS disk's serial in the filter.
+2. Inside the test VM, build a fake data array by hand:
+
+   ```sh
+   mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc
+   mkfs.ext4 /dev/md0
+   blkid /dev/md0          # put this UUID in the test inventory's storage_mounts
+   ```
+
+3. Point a test inventory at the VM and check:
+
+   | Step | Expect |
+   |---|---|
+   | `discover.yml` | lists md0 and suggests a `storage_mounts` entry |
+   | `storage.yml` | mounts md0; mdadm.conf written; no `--assemble` run (array active) |
+   | `storage.yml` again | `changed=0` |
+   | `umount /srv/data; mdadm --stop /dev/md0`, then `storage.yml` | assembles md0 (never creates), mounts it |
+   | wrong UUID in `storage_mounts` | fails **before** touching fstab |
+   | `backup.yml`, `rustic -P local init`, `systemctl start homelab-backup` | snapshot created; `rustic -P local snapshots` lists it |
+   | `restore.yml` into an empty dir | files restored with numeric owners intact |
+   | `restore.yml` into a non-empty dir | refused |
+
+4. Throw the VM away when done.

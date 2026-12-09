@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Homelab backup (rustic)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor={{ data_root }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup backup
+Nice=10
+IOSchedulingClass=idle

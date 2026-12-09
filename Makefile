@@ -2,7 +2,7 @@ VENV ?= .venv
 BIN  := $(abspath $(VENV))/bin
 INV  ?= inventories/example
 
-.PHONY: setup lint syntax canary leaks installer-test check
+.PHONY: setup lint syntax canary leaks installer-test backup-test check
 
 setup: ## Create venv, install Python deps, collections and git hooks
 	python3 -m venv $(VENV)
@@ -16,10 +16,14 @@ lint: ## yamllint + ansible-lint
 	$(BIN)/ansible-lint
 
 syntax: ## Syntax-check every playbook
-	$(BIN)/ansible-playbook -i $(INV) --syntax-check playbooks/site.yml playbooks/installer.yml
+	$(BIN)/ansible-playbook -i $(INV) --syntax-check playbooks/site.yml playbooks/installer.yml playbooks/discover.yml playbooks/restore.yml
 
 installer-test: ## Installer renders and refuses loose disk filters
 	PATH="$(BIN):$$PATH" tests/installer-guard.sh
+
+backup-test: ## Backup templates render; safety checks refuse bad settings
+	PATH="$(BIN):$$PATH" tests/backup-guard.sh
+	RENDER_DIR=$$(mktemp -d) $(BIN)/ansible-playbook -i $(INV) tests/render-backup.yml
 
 canary: ## Prove gitleaks catches a planted secret
 	PATH="$(BIN):$$PATH" tests/gitleaks-canary.sh
@@ -27,4 +31,4 @@ canary: ## Prove gitleaks catches a planted secret
 leaks: ## Scan the working tree for secrets
 	$(BIN)/gitleaks dir --no-banner --config .gitleaks.toml --redact .
 
-check: lint syntax installer-test leaks canary
+check: lint syntax installer-test backup-test leaks canary

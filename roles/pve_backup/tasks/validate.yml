@@ -1,0 +1,37 @@
+---
+- name: Check the backup settings
+  ansible.builtin.assert:
+    that:
+      - rustic_repos | length > 0
+      - rustic_sources | length > 0
+      - rustic_repos | dict2items | rejectattr('value.password', 'defined') | list | length == 0
+    fail_msg: rustic_repos and rustic_sources must be set, and every repository needs a password.
+    quiet: true
+
+# A local repository inside a backed-up path would back up into itself.
+- name: Find local repositories inside a backup source
+  vars:
+    pve_backup_repo_paths: >-
+      {{ rustic_repos | dict2items | map(attribute='value.repository')
+         | select('match', '^/') | map('regex_replace', '/*$', '/') | list }}
+    pve_backup_source_paths: >-
+      {{ (rustic_sources + (rustic_repos | dict2items | map(attribute='value')
+         | selectattr('sources', 'defined') | map(attribute='sources') | flatten))
+         | map('regex_replace', '/*$', '/') | unique | list }}
+  ansible.builtin.set_fact:
+    pve_backup_overlaps: >-
+      {%- set ns = namespace(hits=[]) -%}
+      {%- for repo in pve_backup_repo_paths -%}
+        {%- for src in pve_backup_source_paths -%}
+          {%- if repo.startswith(src) -%}
+            {%- set ns.hits = ns.hits + [repo ~ ' is inside source ' ~ src] -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ ns.hits }}
+
+- name: Refuse local repositories inside a backup source
+  ansible.builtin.assert:
+    that: pve_backup_overlaps | length == 0
+    fail_msg: "Move the repository or narrow the sources: {{ pve_backup_overlaps }}"
+    quiet: true

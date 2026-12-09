@@ -1,0 +1,67 @@
+---
+- name: Check that every filesystem UUID is present
+  ansible.builtin.stat:
+    path: "/dev/disk/by-uuid/{{ item.uuid }}"
+  loop: "{{ storage_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: pve_storage_uuids
+
+- name: Stop before touching fstab if a filesystem is missing
+  ansible.builtin.assert:
+    that: pve_storage_uuids.results | rejectattr('stat.exists') | list | length == 0
+    fail_msg: >-
+      Missing filesystems: {{ pve_storage_uuids.results | rejectattr('stat.exists')
+      | map(attribute='item.path') | list }}. Are the arrays assembled and the disks
+      connected? Run playbooks/discover.yml.
+    quiet: true
+
+- name: Mount filesystems by UUID (fstab)
+  vars:
+    pve_storage_opts: "{{ item.opts | default('defaults') }}"
+  ansible.posix.mount:
+    path: "{{ item.path }}"
+    src: "UUID={{ item.uuid }}"
+    fstype: "{{ item.fstype }}"
+    opts: "{{ pve_storage_opts if 'nofail' in pve_storage_opts.split(',') else pve_storage_opts ~ ',nofail' }}"
+    state: mounted
+  loop: "{{ storage_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Verify each path is a real mount point
+  ansible.builtin.command: mountpoint -q {{ item.path | quote }}
+  loop: "{{ storage_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Without this check a failed mount would let the dirs below land on the OS
+# disk, and apps would silently write their data there.
+- name: Verify data_root is on a mounted data filesystem
+  ansible.builtin.command: findmnt --target {{ data_root | quote }} --noheadings --output TARGET
+  register: pve_storage_data_root_mount
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    not ansible_check_mode and
+    pve_storage_data_root_mount.stdout | trim not in (storage_mounts | map(attribute='path') | list)
+
+- name: Check which base directories exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ pve_storage_base_dirs }}"
+  register: pve_storage_dirs_stat
+
+- name: Create missing base directories (existing ones are left untouched)
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ pve_storage_dirs_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not item.stat.exists

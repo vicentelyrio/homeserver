@@ -1,0 +1,107 @@
+---
+# Read-only hardware report. Changes nothing on the host. Prints:
+#   - block devices, mdadm arrays (on disk and active), /proc/mdstat
+#   - a ready-to-paste `storage_mounts` block for data filesystems
+#   - an `installer_disk_filter` for the disk holding the root filesystem
+#
+#   ansible-playbook -i <private-inventory> playbooks/discover.yml
+- name: Discover disks, arrays and filesystems
+  hosts: proxmox
+  gather_facts: false
+  vars:
+    discover_system_mounts: ["/", "/boot", "/boot/efi", "[SWAP]"]
+    discover_fs_types: [ext4, xfs, btrfs]
+  tasks:
+    - name: List block devices
+      ansible.builtin.command: lsblk --json --list --bytes -o NAME,PATH,SIZE,TYPE,FSTYPE,UUID,MOUNTPOINT,MODEL,SERIAL,WWN,PKNAME
+      register: discover_lsblk
+      changed_when: false
+      check_mode: false
+
+    - name: Scan array metadata on disks
+      ansible.builtin.command: mdadm --examine --scan
+      register: discover_examine
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Scan active arrays
+      ansible.builtin.command: mdadm --detail --scan
+      register: discover_detail
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Read /proc/mdstat
+      ansible.builtin.slurp:
+        src: /proc/mdstat
+      register: discover_mdstat
+      failed_when: false
+
+    - name: Build the report
+      vars:
+        devices: "{{ (discover_lsblk.stdout | from_json).blockdevices }}"
+        by_name: "{{ devices | map(attribute='name') | zip(devices) | community.general.dict }}"
+        root_dev: "{{ devices | selectattr('mountpoint', 'equalto', '/') | first | default({}) }}"
+      ansible.builtin.set_fact:
+        discover_devices: "{{ devices }}"
+        discover_by_name: "{{ by_name }}"
+        discover_root: "{{ root_dev }}"
+        discover_data_fs: >-
+          {{ devices
+             | selectattr('fstype', 'in', discover_fs_types)
+             | rejectattr('mountpoint', 'in', discover_system_mounts)
+             | selectattr('uuid')
+             | list }}
+
+    - name: Find the disk that holds the root filesystem
+      ansible.builtin.set_fact:
+        discover_os_disk: >-
+          {%- set ns = namespace(dev=discover_root) -%}
+          {%- for _ in range(6) -%}
+            {%- if ns.dev and ns.dev.type != 'disk' and ns.dev.pkname -%}
+              {%- set ns.dev = discover_by_name[ns.dev.pkname] | default({}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ns.dev }}
+
+    - name: Block devices
+      ansible.builtin.debug:
+        msg: >-
+          {{ discover_devices
+             | map('dict2items')
+             | map('rejectattr', 'value', 'none')
+             | map('items2dict')
+             | list }}
+
+    - name: Arrays
+      ansible.builtin.debug:
+        msg:
+          on_disk: "{{ discover_examine.stdout_lines | default([]) }}"
+          active: "{{ discover_detail.stdout_lines | default([]) }}"
+          mdstat: "{{ (discover_mdstat.content | default('') | b64decode).splitlines() }}"
+
+    - name: Suggested storage_mounts (review paths before pasting)
+      ansible.builtin.debug:
+        msg: |-
+          storage_mounts:
+          {% for fs in discover_data_fs %}
+            - uuid: {{ fs.uuid }}  # {{ fs.path }} {{ (fs.size | int) | human_readable }}
+              path: {{ fs.mountpoint | default('/srv/CHANGE-ME-' ~ fs.name, true) }}
+              fstype: {{ fs.fstype }}
+              opts: defaults,noatime,nofail
+          {% else %}
+            []  # no unmounted or data filesystems found
+          {% endfor %}
+
+    - name: Suggested installer_disk_filter for a reinstall
+      ansible.builtin.debug:
+        msg: |-
+          {% if discover_os_disk.serial | default('') %}
+          installer_disk_filter:
+            ID_SERIAL_SHORT: {{ discover_os_disk.serial }}  # {{ discover_os_disk.path }} {{ discover_os_disk.model | default('') }}
+          # Confirm from the ISO debug shell: proxmox-auto-install-assistant device-match disk ID_SERIAL_SHORT=<serial>
+          {% else %}
+          Could not read a serial for the root disk ({{ discover_os_disk.path | default('unknown') }}).
+          Use ID_WWN or check `proxmox-auto-install-assistant device-info -t disk` from the ISO.
+          {% endif %}

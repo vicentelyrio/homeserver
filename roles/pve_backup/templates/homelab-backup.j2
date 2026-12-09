@@ -1,0 +1,45 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Nightly backup: pre hooks → rustic backup + forget/prune per repo → post hooks.
+#   homelab-backup backup   (run by homelab-backup.timer)
+#   homelab-backup check    (run by homelab-backup-check.timer)
+# Deletes nothing outside the rustic repositories.
+set -uo pipefail
+
+rustic={{ pve_backup_rustic_bin | quote }}
+hooks={{ pve_backup_hooks_dir | quote }}
+repos=({% for name in rustic_repos.keys() | sort %}{{ name | quote }} {% endfor %})
+rc=0
+
+log() { echo "[homelab-backup] $*"; }
+hooks_run() {
+  # A failed hook is reported, but the backup still runs: a stale dump is
+  # better than no backup at all.
+  if ! run-parts --report "$hooks/$1"; then
+    log "a $1 hook failed"
+    rc=1
+  fi
+}
+
+case "${1:-backup}" in
+  backup)
+    hooks_run pre.d
+    for repo in "${repos[@]}"; do
+      log "backup → $repo"
+      "$rustic" -P "$repo" backup || { log "backup to $repo FAILED"; rc=1; continue; }
+      "$rustic" -P "$repo" forget || { log "forget/prune on $repo FAILED"; rc=1; }
+    done
+    hooks_run post.d
+    ;;
+  check)
+    for repo in "${repos[@]}"; do
+      log "check → $repo"
+      "$rustic" -P "$repo" check || { log "check of $repo FAILED"; rc=1; }
+    done
+    ;;
+  *)
+    echo "usage: $0 [backup|check]" >&2
+    exit 2
+    ;;
+esac
+exit "$rc"

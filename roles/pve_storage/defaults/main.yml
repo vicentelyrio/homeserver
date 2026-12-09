@@ -1,0 +1,13 @@
+---
+# Assemble existing mdadm arrays and persist them in mdadm.conf.
+pve_storage_mdadm: true
+pve_storage_mdadm_mailaddr: root
+# Directories created under data_root if missing (never chowned or chmodded
+# once they exist).
+pve_storage_base_dirs:
+  - "{{ data_root }}/appdata"
+  - "{{ data_root }}/backups"
+  - "{{ data_root }}/backups/dumps"
+# Directory storages to register in Proxmox (pvesm), e.g. for vzdump:
+#   - { id: backups, path: "/srv/data/backups/vzdump", content: backup, mountpoint: /srv/data }
+pve_storage_dirs: []
