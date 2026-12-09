@@ -1,0 +1,9 @@
+// {{ ansible_managed }}
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+    "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+{% for origin in guest_base_upgrade_origins %}
+    "{{ origin }}";
+{% endfor %}
+};
+Unattended-Upgrade::Automatic-Reboot "false";

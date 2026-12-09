@@ -207,6 +207,7 @@ homeserver/
 | community.docker | 5.4.1 |
 | community.general | 14.1.0 |
 | ansible.posix | 2.2.2 |
+| Docker apt key | sha256 pinned, fingerprint 9DC8…CD88; Engine unpinned by default (29.10.1 current) |
 | rustic | 0.12.0 (x86_64 musl, sha256 pinned) |
 | paramiko | 5.1.0 |
 | ansible-lint | 26.11.1 |
@@ -239,7 +240,10 @@ owner's input. The order favours getting the owner's server back.
    VM test in docs/testing.md is pending (needs a hypervisor). The LXC
    template download moved to the `lxc` role (M4).
 4. **Containers.** `lxc` (pct, idmap, devices), `docker`. Acceptance: two
-   example containers created; a second run reports no changes.
+   example containers created; a second run reports no changes. **Built**:
+   the pct diff logic is a filter plugin with unit tests (a second run against
+   the config `pct create` produces is a no-op); `guest_base` and `docker`
+   run inside guests via `proxmox_pct_remote`. Real-host run pending.
 5. **Apps.** `compose_app` (+ dotenv filter and tests), `app_immich`; Plex, Home
    Assistant, attic, Minecraft (+ Tailscale), cloudflared and Traefik as
    `compose_app` instances. Renovate config.

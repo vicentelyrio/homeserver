@@ -1,0 +1,51 @@
+---
+argument_specs:
+  main:
+    short_description: Create and reconcile LXC containers with pct
+    description:
+      - Compares each container's desired options with `pct config` and only runs
+        `pct create`, `pct set` or `pct resize` on a difference.
+      - Bind-mount sources missing on the host are created under data_root,
+        owned by lxc_id_shift + the mount's uid/gid. Existing ones are never chowned.
+    options:
+      containers:
+        type: list
+        elements: dict
+        required: true
+        description: >-
+          Containers: vmid, hostname, ip (CIDR, for ip_mode static), cores, memory
+          (MiB), disk (GiB), mounts ({src, dst, ro, uid, gid}), devices ({path, gid,
+          uid, mode}), apps. Any lxc_defaults key can be overridden per container.
+      lxc_defaults:
+        type: dict
+        required: true
+        description: >-
+          Defaults for every container: ostemplate, storage (rootfs), unprivileged,
+          features, onboot, start, swap, bridge, vlan_tag, ip_mode, gateway,
+          nameserver, searchdomain, timezone.
+      data_root:
+        type: str
+        required: true
+        description: Missing bind-mount sources are only created below this mount.
+      lxc_template_storage:
+        type: str
+        description: Proxmox storage holding container templates.
+      lxc_id_shift:
+        type: int
+        description: Host uid/gid of uid/gid 0 inside unprivileged containers.
+      lxc_forbidden_mount_sources:
+        type: list
+        elements: str
+        description: Host paths no container may bind-mount (nor their parents).
+      lxc_reboot_on_pending:
+        type: bool
+        description: Reboot a running container to apply pending changes.
+      lxc_reboot_timeout:
+        type: int
+        description: Seconds to wait for a container shutdown on reboot.
+      lxc_allow_rename:
+        type: bool
+        description: Allow changing the hostname of an existing vmid.
+      lxc_python_bootstrap:
+        type: bool
+        description: Install python3 inside each container.

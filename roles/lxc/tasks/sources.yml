@@ -1,0 +1,57 @@
+---
+- name: Check bind-mount sources
+  ansible.builtin.stat:
+    path: "{{ item.1.src }}"
+  loop: "{{ lxc_containers | subelements('mounts') }}"
+  loop_control:
+    label: "{{ item.0.hostname }}: {{ item.1.src }}"
+  register: lxc_sources
+
+- name: Collect missing sources
+  ansible.builtin.set_fact:
+    lxc_sources_missing: "{{ lxc_sources.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+
+- name: Only create missing sources below data_root
+  ansible.builtin.assert:
+    that: (data_root | regex_replace('/*$', '/')) in (item.1.src ~ '/')
+    fail_msg: >-
+      {{ item.0.hostname }}: {{ item.1.src }} does not exist and is outside
+      data_root ({{ data_root }}). Create it yourself (or fix the path).
+    quiet: true
+  loop: "{{ lxc_sources_missing }}"
+  loop_control:
+    label: "{{ item.1.src }}"
+
+# Without this, a missing data mount would put app data on the OS disk.
+- name: Check that data_root is mounted before creating anything under it
+  ansible.builtin.command: mountpoint -q {{ data_root | quote }}
+  changed_when: false
+  check_mode: false
+  when: lxc_sources_missing | length > 0
+
+- name: Create missing sources, owned by the container's uid/gid
+  ansible.builtin.file:
+    path: "{{ item.1.src }}"
+    state: directory
+    owner: "{{ lxc_id_shift + (item.1.uid | default(0) | int) }}"
+    group: "{{ lxc_id_shift + (item.1.gid | default(item.1.uid | default(0)) | int) }}"
+    mode: "0750"
+  loop: "{{ lxc_sources_missing }}"
+  loop_control:
+    label: "{{ item.1.src }}"
+
+- name: Check passed-through devices exist on the host
+  ansible.builtin.stat:
+    path: "{{ item.1.path }}"
+  loop: "{{ lxc_containers | subelements('devices') }}"
+  loop_control:
+    label: "{{ item.0.hostname }}: {{ item.1.path }}"
+  register: lxc_devices
+
+- name: Refuse missing devices
+  ansible.builtin.assert:
+    that: lxc_devices.results | rejectattr('stat.exists') | list | length == 0
+    fail_msg: >-
+      Missing on the host: {{ lxc_devices.results | rejectattr('stat.exists')
+      | map(attribute='item.1.path') | list }}
+    quiet: true

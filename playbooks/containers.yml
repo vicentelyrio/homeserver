@@ -1,5 +1,16 @@
 ---
-- name: Create and configure LXC containers
+- name: Create and reconcile LXC containers
   hosts: proxmox
   gather_facts: false
-  tasks: [] # implemented in milestone 4
+  roles:
+    - lxc
+
+- name: Add containers to the inventory
+  ansible.builtin.import_playbook: lxc_inventory.yml
+
+- name: Base setup and Docker inside containers
+  hosts: lxc_guests
+  gather_facts: true
+  roles:
+    - guest_base
+    - docker

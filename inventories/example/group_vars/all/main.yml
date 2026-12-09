@@ -77,17 +77,27 @@ vzdump_schedule: "sun 02:00"
 vzdump_keep: 2
 
 # --- Containers (lxc) ---
+# Any key here can be overridden per container. Containers are reconciled with
+# `pct` on every run: options, bind mounts and devices not listed here are
+# removed; storage volumes and keys this repo doesn't manage are left alone.
 lxc_defaults:
-  ostemplate: debian-13-standard_13.6-1_amd64.tar.zst
-  unprivileged: true
-  features: [nesting=1]
+  ostemplate: debian-13-standard_13.6-1_amd64.tar.zst # downloaded with pveam
+  storage: local-lvm # rootfs storage (local-zfs on a ZFS install)
+  unprivileged: true # cannot be changed after creation
+  features: [nesting=1] # Docker needs nesting; add keyctl=1 if an image does
   onboot: true
+  start: true
+  timezone: host
   swap: 512
   bridge: vmbr0
   vlan_tag: null # VLAN is untagged at the switch port; do not tag net0
   ip_mode: static # DHCP was unreliable on the server VLAN
   gateway: 192.0.2.1
 
+# mounts: {src, dst, ro, uid, gid}. A missing src under data_root is created
+# owned by 100000 + uid/gid (the container's uid/gid as seen on the host);
+# existing dirs are never chowned. Sources under data_root/backups, /etc and
+# other system paths are refused.
 containers:
   - vmid: 100
     hostname: photos

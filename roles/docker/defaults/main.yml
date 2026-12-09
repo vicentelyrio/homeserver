@@ -1,0 +1,26 @@
+---
+# Docker's apt signing key (fingerprint 9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88).
+# The checksum pins the exact file; if Docker rotates the key, verify the new
+# fingerprint before updating it.
+docker_apt_gpg_url: https://download.docker.com/linux/debian/gpg
+docker_apt_gpg_sha256: 1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+docker_apt_url: https://download.docker.com/linux/debian
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+# Optional apt version for docker-ce/docker-ce-cli, e.g. "5:29.10.1-1~debian.13~trixie".
+# Empty: install the current version; upgrades are then manual (`apt upgrade`).
+docker_version: ""
+# Packages Docker's docs say to remove first.
+docker_conflicting_packages: [docker.io, docker-compose, docker-doc, podman-docker, containerd, runc]
+docker_daemon_config:
+  log-driver: local # rotated, compressed logs
+  log-opts:
+    max-size: 20m
+    max-file: "5"
+  live-restore: true # containers keep running while dockerd restarts
+# vfs copies every image layer in full; overlayfs is expected in LXC.
+docker_allowed_storage_drivers: [overlay2, overlayfs]

@@ -1,0 +1,16 @@
+---
+argument_specs:
+  main:
+    short_description: Base setup inside an LXC guest
+    options:
+      guest_base_packages:
+        type: list
+        elements: str
+        description: Packages installed in every container.
+      guest_base_disable_ssh:
+        type: bool
+        description: Stop and disable the template's SSH server.
+      guest_base_upgrade_origins:
+        type: list
+        elements: str
+        description: Extra unattended-upgrades Origins-Pattern entries.

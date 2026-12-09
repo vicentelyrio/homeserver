@@ -1,0 +1,31 @@
+---
+# Proxmox storage holding container templates (pveam).
+lxc_template_storage: local
+# Unprivileged containers shift IDs: uid N inside is lxc_id_shift + N on the host.
+lxc_id_shift: 100000
+# Host paths no container may bind-mount, nor any parent of them. Local rustic
+# repositories are added automatically.
+lxc_forbidden_mount_sources_base:
+  - "{{ data_root }}/backups"
+  - /etc
+  - /root
+  - /boot
+  - /usr
+  - /var/lib/vz
+  - /var/lib/pve-cluster
+  - /proc
+  - /sys
+  - /dev
+lxc_forbidden_mount_sources: >-
+  {{ lxc_forbidden_mount_sources_base
+     + (rustic_repos | default({}) | dict2items | map(attribute='value.repository')
+        | select('match', '^/') | list) }}
+# Reboot a running container when a change only applies on restart (mounts,
+# devices, features). If false, the change stays pending and a warning is shown.
+lxc_reboot_on_pending: true
+lxc_reboot_timeout: 120
+# Refuse to touch an existing vmid whose hostname differs from the inventory
+# (likely a wrong vmid). Set true to allow renaming.
+lxc_allow_rename: false
+# Install python3 inside each container so Ansible can manage it.
+lxc_python_bootstrap: true

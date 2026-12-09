@@ -1,0 +1,28 @@
+---
+# Adds every running container from `containers` to the in-memory group
+# `lxc_guests`, reached through the Proxmox host with `pct` (no SSH in guests).
+# Imported by containers.yml and apps.yml.
+- name: Add running containers to the inventory
+  hosts: proxmox
+  gather_facts: false
+  tasks:
+    - name: List running containers
+      ansible.builtin.command: pct list
+      register: lxc_inventory_list
+      changed_when: false
+      check_mode: false
+
+    - name: Add containers to group lxc_guests
+      ansible.builtin.add_host:
+        name: "{{ item.hostname }}"
+        groups: [lxc_guests]
+        ansible_connection: community.proxmox.proxmox_pct_remote
+        ansible_host: "{{ ansible_host | default(inventory_hostname) }}"
+        ansible_user: root
+        proxmox_vmid: "{{ item.vmid }}"
+        lxc_container: "{{ item | lxc_merge(lxc_defaults) }}"
+      loop: "{{ containers }}"
+      loop_control:
+        label: "{{ item.vmid }} {{ item.hostname }}"
+      when: lxc_inventory_list.stdout is search('(?m)^\s*' ~ item.vmid ~ '\s+running\b')
+      changed_when: false

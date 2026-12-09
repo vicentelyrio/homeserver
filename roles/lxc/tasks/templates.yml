@@ -1,0 +1,25 @@
+---
+- name: List downloaded templates
+  ansible.builtin.command: pveam list {{ lxc_template_storage | quote }}
+  register: lxc_templates_present
+  changed_when: false
+  check_mode: false
+
+- name: Find missing templates
+  ansible.builtin.set_fact:
+    lxc_templates_missing: >-
+      {{ lxc_containers | map(attribute='ostemplate') | unique
+         | reject('in', lxc_templates_present.stdout) | list }}
+
+- name: Download missing templates (pveam verifies their checksums)
+  when: lxc_templates_missing | length > 0
+  block:
+    - name: Update the template index
+      ansible.builtin.command: pveam update
+      changed_when: false
+
+    - name: Download template
+      ansible.builtin.command:
+        argv: [pveam, download, "{{ lxc_template_storage }}", "{{ item }}"]
+      loop: "{{ lxc_templates_missing }}"
+      changed_when: true

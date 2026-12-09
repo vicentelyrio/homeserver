@@ -6,6 +6,10 @@
 - gitleaks on the full history, plus a canary proving it blocks a planted secret
 - `tests/installer-guard.sh`: the answer file renders as valid TOML and loose
   disk filters are refused
+- `tests/test_lxc_config.py` (unit) + `tests/render-lxc.yml`: the pct config
+  diff is a no-op on a container `pct create` just made, keeps the MAC and
+  GUI-only settings, removes unlisted bind mounts, never shrinks disks, and
+  refuses protected mount sources
 - `tests/backup-guard.sh` + `tests/render-backup.yml`: rustic profiles render as
   valid TOML, scripts pass `bash -n`, and a local repository inside a backup
   source (or one without a password) is refused
@@ -41,5 +45,10 @@ real host. The test VM is the **only** place where arrays are created, by hand.
    | `backup.yml`, `rustic -P local init`, `systemctl start homelab-backup` | snapshot created; `rustic -P local snapshots` lists it |
    | `restore.yml` into an empty dir | files restored with numeric owners intact |
    | `restore.yml` into a non-empty dir | refused |
+   | `containers.yml` with two containers | both created, started, Docker running (`docker info`: overlayfs) |
+   | `containers.yml` again | `changed=0` |
+   | change a mount's `ro`, rerun | one `pct set`, container rebooted, mount read-only |
+   | wrong vmid (existing container, other hostname) | refused |
+   | `lxc_inventory.yml` + `ansible lxc_guests -m ping` | pong through `pct`, no SSH in guests |
 
 4. Throw the VM away when done.

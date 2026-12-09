@@ -1,0 +1,32 @@
+---
+argument_specs:
+  main:
+    short_description: Docker Engine from Docker's apt repository
+    options:
+      docker_apt_gpg_url:
+        type: str
+        description: URL of Docker's apt signing key.
+      docker_apt_gpg_sha256:
+        type: str
+        description: SHA-256 of the key file; the download fails on mismatch.
+      docker_apt_url:
+        type: str
+        description: Docker apt repository.
+      docker_packages:
+        type: list
+        elements: str
+        description: Packages to install.
+      docker_version:
+        type: str
+        description: Optional apt version pin for docker-ce and docker-ce-cli.
+      docker_conflicting_packages:
+        type: list
+        elements: str
+        description: Packages removed before installing Docker.
+      docker_daemon_config:
+        type: dict
+        description: Rendered to /etc/docker/daemon.json.
+      docker_allowed_storage_drivers:
+        type: list
+        elements: str
+        description: Fail if dockerd picks any other storage driver.

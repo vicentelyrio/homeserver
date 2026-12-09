@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: homeserver
+  description: Base setup inside an LXC guest (security updates, no SSH server)
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

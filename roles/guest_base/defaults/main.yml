@@ -1,0 +1,7 @@
+---
+# Packages every container gets.
+guest_base_packages: [ca-certificates, unattended-upgrades, curl]
+# Guests are managed through `pct` from the host; an SSH server is not needed.
+guest_base_disable_ssh: true
+# Extra unattended-upgrades origins (e.g. Docker). Debian-Security is always on.
+guest_base_upgrade_origins: []

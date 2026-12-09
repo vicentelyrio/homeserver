@@ -1,0 +1,28 @@
+---
+- name: Validate the container list
+  ansible.builtin.assert:
+    that: lxc_errors | length == 0
+    fail_msg: "{{ lxc_errors }}"
+    quiet: true
+  vars:
+    lxc_errors: "{{ containers | lxc_validate(lxc_defaults, lxc_forbidden_mount_sources) }}"
+
+- name: Apply defaults to every container
+  ansible.builtin.set_fact:
+    lxc_containers: "{{ lxc_containers | default([]) + [item | lxc_merge(lxc_defaults)] }}"
+  loop: "{{ containers }}"
+  loop_control:
+    label: "{{ item.hostname }}"
+
+- name: Download templates
+  ansible.builtin.include_tasks: templates.yml
+
+- name: Prepare bind-mount sources and devices
+  ansible.builtin.include_tasks: sources.yml
+
+- name: Reconcile each container
+  ansible.builtin.include_tasks: container.yml
+  loop: "{{ lxc_containers }}"
+  loop_control:
+    loop_var: lxc_ct
+    label: "{{ lxc_ct.vmid }} {{ lxc_ct.hostname }}"

@@ -1,0 +1,78 @@
+---
+- name: Remove conflicting packages
+  ansible.builtin.apt:
+    name: "{{ docker_conflicting_packages }}"
+    state: absent
+
+- name: Create the apt keyring dir
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Docker's apt key (checksum-pinned)
+  ansible.builtin.get_url:
+    url: "{{ docker_apt_gpg_url }}"
+    dest: /etc/apt/keyrings/docker.asc
+    checksum: "sha256:{{ docker_apt_gpg_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Docker's apt repository
+  ansible.builtin.template:
+    src: docker.sources.j2
+    dest: /etc/apt/sources.list.d/docker.sources
+    owner: root
+    group: root
+    mode: "0644"
+  register: docker_repo
+
+- name: Install Docker
+  vars:
+    docker_pinned: [docker-ce, docker-ce-cli]
+  ansible.builtin.apt:
+    name: >-
+      {{ docker_packages | map('regex_replace', '^(' ~ (docker_pinned | join('|')) ~ ')$',
+         '\1=' ~ docker_version) | list if docker_version else docker_packages }}
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ 0 if docker_repo is changed else 3600 }}" # refresh right after adding the repo
+
+- name: Configure the daemon
+  ansible.builtin.copy:
+    content: "{{ docker_daemon_config | to_nice_json }}\n"
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart docker
+
+- name: Enable and start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Apply daemon changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the storage driver
+  ansible.builtin.command: docker info
+  register: docker_info
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Refuse a slow storage driver
+  ansible.builtin.assert:
+    that: docker_driver in docker_allowed_storage_drivers
+    fail_msg: >-
+      dockerd uses '{{ docker_driver }}' (allowed: {{ docker_allowed_storage_drivers }}).
+      Check the container's rootfs storage and the `nesting` feature.
+    quiet: true
+  vars:
+    docker_driver: "{{ docker_info.stdout | regex_search('Storage Driver: (\\S+)', '\\1') | first | default('unknown') }}"
+  when: not ansible_check_mode

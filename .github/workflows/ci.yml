@@ -35,6 +35,10 @@ jobs:
         run: |
           tests/backup-guard.sh
           RENDER_DIR="$(mktemp -d)" ansible-playbook -i inventories/example tests/render-backup.yml
+      - name: LXC config diff (unit) and render
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          ansible-playbook -i inventories/example tests/render-lxc.yml
 
   gitleaks:
     runs-on: ubuntu-latest

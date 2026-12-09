@@ -1,0 +1,26 @@
+---
+# Runs the lxc filters through Ansible/Jinja with the example inventory:
+# the container list validates and every container renders a `pct create`.
+- name: Render pct commands for the example containers
+  hosts: localhost
+  gather_facts: false
+  vars:
+    lxc_forbidden: ["{{ data_root }}/backups", /etc]
+  tasks:
+    - name: Example containers validate
+      ansible.builtin.assert:
+        that: (containers | lxc_validate(lxc_defaults, lxc_forbidden)) == []
+        fail_msg: "{{ containers | lxc_validate(lxc_defaults, lxc_forbidden) }}"
+
+    - name: A protected mount source is refused
+      ansible.builtin.assert:
+        that: >-
+          [containers[0] | combine({'mounts': [{'src': data_root, 'dst': '/x'}]})]
+          | lxc_validate(lxc_defaults, lxc_forbidden) | length > 0
+
+    - name: Each container renders a pct create command
+      ansible.builtin.debug:
+        msg: "{{ item | lxc_merge(lxc_defaults) | lxc_create_argv('local') | join(' ') }}"
+      loop: "{{ containers }}"
+      loop_control:
+        label: "{{ item.hostname }}"

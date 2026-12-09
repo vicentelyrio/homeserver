@@ -1,0 +1,128 @@
+---
+# Reconcile one container (lxc_ct, defaults applied).
+- name: Check for an existing guest with vmid {{ lxc_ct.vmid }}
+  ansible.builtin.stat:
+    path: "/etc/pve/{{ item }}/{{ lxc_ct.vmid }}.conf"
+  loop: [lxc, qemu-server]
+  register: lxc_conf
+
+- name: Refuse a vmid already used by a VM
+  ansible.builtin.assert:
+    that: not lxc_conf.results[1].stat.exists
+    fail_msg: "vmid {{ lxc_ct.vmid }} is a VM, not a container. Pick another vmid."
+    quiet: true
+
+- name: Create container {{ lxc_ct.hostname }}
+  ansible.builtin.command:
+    argv: "{{ lxc_ct | lxc_create_argv(lxc_template_storage) }}"
+  when: not lxc_conf.results[0].stat.exists
+  changed_when: true
+
+- name: Reconcile existing container {{ lxc_ct.hostname }}
+  when: lxc_conf.results[0].stat.exists
+  block:
+    - name: Read the live config
+      ansible.builtin.command: pct config {{ lxc_ct.vmid }}
+      register: lxc_live
+      changed_when: false
+      check_mode: false
+
+    - name: Compare with the inventory
+      ansible.builtin.set_fact:
+        lxc_delta: "{{ lxc_ct | lxc_diff(lxc_live.stdout | lxc_parse_config) }}"
+        lxc_live_hostname: "{{ (lxc_live.stdout | lxc_parse_config).hostname | default('') }}"
+
+    - name: Refuse to reconfigure what looks like a different container
+      ansible.builtin.assert:
+        that: lxc_allow_rename or lxc_live_hostname == lxc_ct.hostname
+        fail_msg: >-
+          vmid {{ lxc_ct.vmid }} is '{{ lxc_live_hostname }}' on the host but
+          '{{ lxc_ct.hostname }}' in the inventory. Fix the vmid, or set
+          lxc_allow_rename=true to rename it.
+        quiet: true
+
+    - name: Refuse changes pct cannot make
+      ansible.builtin.assert:
+        that: lxc_delta.errors | length == 0
+        fail_msg: "{{ lxc_ct.hostname }}: {{ lxc_delta.errors }}"
+        quiet: true
+
+    - name: Show warnings
+      ansible.builtin.debug:
+        msg: "{{ lxc_ct.hostname }}: {{ lxc_delta.warnings }}"
+      when: lxc_delta.warnings | length > 0
+
+    - name: Show planned changes
+      ansible.builtin.debug:
+        msg: "{{ lxc_ct.hostname }}: set {{ lxc_delta.set }}, delete {{ lxc_delta.delete }}"
+      when: lxc_delta.argv | length > 0
+
+    - name: Apply config changes
+      ansible.builtin.command:
+        argv: "{{ lxc_delta.argv }}"
+      when: lxc_delta.argv | length > 0
+      changed_when: true
+
+    - name: Grow the root disk
+      ansible.builtin.command:
+        argv: "{{ lxc_delta.resize_argv }}"
+      when: lxc_delta.resize_argv | length > 0
+      changed_when: true
+
+- name: Start and prepare container {{ lxc_ct.hostname }}
+  when: not ansible_check_mode
+  block:
+    - name: Read status
+      ansible.builtin.command: pct status {{ lxc_ct.vmid }}
+      register: lxc_status
+      changed_when: false
+
+    - name: Start container
+      ansible.builtin.command: pct start {{ lxc_ct.vmid }}
+      when: lxc_ct.start | bool and 'stopped' in lxc_status.stdout
+      changed_when: true
+
+    # `pct config` shows pending values; `--current 1` what is running.
+    - name: Read pending and current config
+      ansible.builtin.command: pct config {{ lxc_ct.vmid }} {{ item }}
+      loop: ["", "--current 1"]
+      register: lxc_pending
+      changed_when: false
+      when: "'running' in lxc_status.stdout"
+
+    - name: Apply pending changes
+      when:
+        - "'running' in lxc_status.stdout"
+        - (lxc_pending.results[0].stdout | lxc_parse_config) != (lxc_pending.results[1].stdout | lxc_parse_config)
+      block:
+        - name: Reboot container to apply pending changes
+          ansible.builtin.command: pct reboot {{ lxc_ct.vmid }} --timeout {{ lxc_reboot_timeout }}
+          when: lxc_reboot_on_pending | bool
+          changed_when: true
+
+        - name: Warn about pending changes
+          ansible.builtin.debug:
+            msg: >-
+              {{ lxc_ct.hostname }} has changes that apply on its next restart
+              (lxc_reboot_on_pending is false).
+          when: not lxc_reboot_on_pending | bool
+
+    - name: Install python3 inside the container
+      ansible.builtin.command:
+        argv:
+          - pct
+          - exec
+          - "{{ lxc_ct.vmid }}"
+          - "--"
+          - sh
+          - -c
+          - >-
+            command -v python3 >/dev/null && exit 0;
+            apt-get update -q && DEBIAN_FRONTEND=noninteractive
+            apt-get install -y -q --no-install-recommends python3 && echo INSTALLED
+      register: lxc_python
+      changed_when: "'INSTALLED' in lxc_python.stdout"
+      retries: 6
+      delay: 5
+      until: lxc_python.rc == 0
+      when: lxc_python_bootstrap | bool and (lxc_ct.start | bool or 'running' in lxc_status.stdout)
