@@ -2,7 +2,7 @@ VENV ?= .venv
 BIN  := $(abspath $(VENV))/bin
 INV  ?= inventories/example
 
-.PHONY: setup lint syntax canary leaks installer-test backup-test lxc-test app-test check
+.PHONY: setup lint syntax canary leaks installer-test backup-test lxc-test app-test drift-test drift check
 
 setup: ## Create venv, install Python deps, collections and git hooks
 	python3 -m venv $(VENV)
@@ -32,10 +32,16 @@ lxc-test: ## pct config diff logic (unit) + example containers render
 app-test: ## Render every catalog app; check pins, .env quoting, hooks (+ compose config if Docker)
 	D=$$(mktemp -d) && RENDER_DIR=$$D $(BIN)/ansible-playbook -i $(INV) tests/render-apps.yml && tests/compose-config.sh $$D
 
+drift-test: ## Drift report parser classifies clean / drift / failed runs
+	tests/drift-check-test.sh
+
+drift: ## Drift check against a real server: make drift INV=../homeserver-private/inventory
+	scripts/drift-check.sh $(INV)
+
 canary: ## Prove gitleaks catches a planted secret
 	PATH="$(BIN):$$PATH" tests/gitleaks-canary.sh
 
 leaks: ## Scan the working tree for secrets
 	$(BIN)/gitleaks dir --no-banner --config .gitleaks.toml --redact .
 
-check: lint syntax installer-test backup-test lxc-test app-test leaks canary
+check: lint syntax installer-test backup-test lxc-test app-test drift-test leaks canary

@@ -68,6 +68,19 @@ sets timezone and locale, enables Debian security updates and hardens SSH.
 `/etc/network/interfaces` is left as the installer wrote it unless
 `pve_network_manage: true`.
 
+On a first run, go one playbook at a time and check each before moving on:
+
+1. `host.yml`
+2. `discover.yml`, then fill `storage_mounts`; `storage.yml`
+3. `backup.yml`. Existing repositories open with your password
+   (`rustic -P local snapshots`). A new repository is never created for you:
+   run `rustic -P <name> init` yourself, once.
+4. `containers.yml`: creates the containers and installs Docker in them
+5. `apps.yml`: needs every app secret in SOPS
+
+After that, `site.yml` runs everything in this order, and
+[operations.md](operations.md) covers the rest.
+
 ## Changing the network later
 
 With `pve_network_manage: true`, the `pve_network` role applies a new

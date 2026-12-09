@@ -16,6 +16,7 @@
   ansible.builtin.apt:
     update_cache: true
     cache_valid_time: "{{ 0 if pve_base_sources is changed else 3600 }}"
+  changed_when: false # a refreshed package list is not a config change (drift check)
 
 - name: Install base packages
   ansible.builtin.apt:

@@ -106,8 +106,11 @@ SOPS keys and secrets never live on the host.
     config. `playbooks/discover.yml` (read-only) prints `lsblk`/`blkid`/`mdadm`
     data plus a ready-to-paste `storage_mounts` block and installer disk-filter
     candidates.
-15. **Drift:** document a scheduled `site.yml --check --diff` run from the
-    controller that alerts when it would change something.
+15. **Drift:** `scripts/drift-check.sh` runs `site.yml --check --diff` from
+    the controller and exits 1 when anything would change (2 on failure),
+    piping a report to an optional `DRIFT_NOTIFY` command. Scheduling is a
+    systemd user timer or cron on the controller (docs/operations.md). Tasks
+    that only refresh caches report `ok`, so a clean run is `changed=0`.
 16. **Friendly LAN names via Traefik** in the `edge` LXC (replaces Nginx
     Proxy Manager). Official image (no custom build), Cloudflare DNS-01 for a
     wildcard cert `*.<lan_domain>`, routes generated from a `proxy_routes` var
@@ -162,12 +165,14 @@ homeserver/
 │   ├── lxc  guest_base  docker  compose_app
 ├── apps/                      # app catalog: <name>/{app.yml,compose.yaml.j2,...}
 ├── filter_plugins/            # lxc_config (pct diff, idmap), dotenv
+├── scripts/drift-check.sh     # site.yml --check --diff, alerts on change
 ├── tests/                     # canary + filter tests
 ├── mikrotik/README.md         # stub
 ├── tofu/README.md             # stub (Cloudflare later)
 └── docs/
     ├── bootstrap.md           # build USB → boot → run Ansible
     ├── private-inventory.md   # how the private repo plugs in
+    ├── operations.md          # drift, updates, common changes, secrets
     ├── restore.md             # dead OS disk → running services
     ├── testing.md             # nested-PVE test VM with loop-device mdadm
     └── decisions/             # ADRs
@@ -262,14 +267,24 @@ owner's input. The order favours getting the owner's server back.
    cloudflared, Traefik. Renovate config. **Built**: every app renders from the
    example inventory, images are digest-pinned, and `docker compose config`
    reads the `.env` back literally. Real-host run pending.
-6. **Docs.** `restore.md` end to end, `testing.md`, drift check.
+6. **Docs.** `restore.md` end to end, `testing.md`, drift check. **Done**:
+   `scripts/drift-check.sh` (+ parser test), `docs/operations.md`, README,
+   bootstrap and private-inventory docs updated.
 
 ## Open items for the owner
 
-- The rustic repo lives on the RAID, currently unreachable. Once the RAID is
-  reachable: confirm the repo opens with the surviving credentials, then
-  rewrite its config into the private inventory (SOPS).
-- An off-site S3 copy exists (credentials survive); it becomes the `cold`
-  repo in M3.
-- Hardware details (arrays, data disks, OS disk) come from `discover.yml` and
-  the installer's `device-info` on the real machine.
+- **First real run.** Nothing has run against a Proxmox host yet. Do the
+  nested-VM test in docs/testing.md, or go one playbook at a time on the real
+  host (docs/bootstrap.md, "First Ansible run").
+- **RAID and old backups.** When the RAID is reachable: `discover.yml`, fill
+  `storage_mounts`, point `rustic_repos.local` at the existing repository,
+  and confirm `rustic -P local snapshots` / `-P offsite snapshots` open with
+  the surviving password.
+- **Private inventory values.** IPs, `lan_domain`, `traefik_acme_email`,
+  Minecraft whitelist, the uid owning user files (attic `idmap`), and every
+  secret in `secrets.sops.yml.example`.
+- **Backup alerts.** Failures only show in the journal. Decide on a channel
+  (mail, ntfy, Healthchecks.io) and add `OnFailure=` to the backup units.
+- **Check on first run:** the rustic exclude form (`!**/<path>`, confirm with
+  `rustic -P local backup --dry-run`), `pct set --delete` with a list, Docker
+  inside LXC after containerd/runc updates, Tailscale's `/dev/net/tun`.
