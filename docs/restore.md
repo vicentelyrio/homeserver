@@ -52,8 +52,33 @@ ansible-playbook -i <inv> playbooks/apps.yml
 ```
 
 Databases whose live files were excluded from backups are restored from the
-dumps in `<data_root>/backups/dumps/<app>`. Per-app steps are added with each
-app in milestone 5.
+dumps in `<data_root>/backups/dumps/<app>`:
+
+**Immich** (only if `appdata/immich/postgres` is lost or damaged): restore
+the dump, then load it into an empty database before starting the server.
+
+```sh
+# on the host: get the dump out of a snapshot
+ansible-playbook -i <inv> playbooks/restore.yml -e restore_repo=local \
+  -e restore_path=/srv/data/backups/dumps/immich -e restore_target=/root/immich-dump
+# in the photos container
+pct enter <vmid>
+cd /opt/immich && docker compose down
+mv data/postgres data/postgres.broken && mkdir data/postgres
+docker compose create && docker compose start database   # empty DB
+sleep 10
+gunzip -c /path/to/immich.sql.gz \
+  | sed "s/SELECT pg_catalog.set_config('search_path', '', false);/SELECT pg_catalog.set_config('search_path', 'public, pg_catalog', true);/g" \
+  | docker exec -i immich_postgres psql --dbname=postgres --username=postgres
+docker compose up -d
+```
+
+Copy the dump into the container first (`pct push <vmid> <file> <dest>`).
+This follows Immich's documented restore; check its backup docs for your
+version before running it.
+
+**Minecraft, attic, Home Assistant, Plex, Traefik**: their state is plain
+files in `appdata/<app>`; restoring the folder is enough.
 
 ## Proxmox config
 

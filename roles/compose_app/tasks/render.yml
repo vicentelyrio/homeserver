@@ -1,0 +1,45 @@
+---
+# Writes compose.yaml, .env and extra files for one app.
+- name: Create the project dir of {{ compose_app_name }}
+  ansible.builtin.file:
+    path: "{{ compose_app_project_dir }}/{{ item }}"
+    state: directory
+    mode: "0750"
+  vars:
+    compose_app_project_files: >-
+      {{ compose_app_cfg.files | default([]) | rejectattr('base', 'defined') | list
+         + compose_app_cfg.files | default([]) | selectattr('base', 'defined') | selectattr('base', 'eq', 'project') | list }}
+  loop: "{{ [''] + (compose_app_project_files | map(attribute='dest') | map('dirname') | reject('equalto', '') | unique | list) }}"
+
+- name: Render compose.yaml of {{ compose_app_name }}
+  ansible.builtin.template:
+    src: "{{ compose_app_catalog }}/{{ compose_app_name }}/compose.yaml.j2"
+    dest: "{{ compose_app_project_dir }}/compose.yaml"
+    mode: "0640"
+  register: compose_app_compose
+
+# Values are single-quoted: Compose reads them literally.
+- name: Write .env of {{ compose_app_name }}
+  ansible.builtin.copy:
+    content: "{{ compose_app_cfg.env | default({}) | dotenv }}"
+    dest: "{{ compose_app_project_dir }}/.env"
+    mode: "0600"
+  register: compose_app_env
+  no_log: true
+
+# `base: data` puts a file in the app's data dir; `force: false` writes it
+# only once (the app owns it afterwards).
+- name: Render extra files of {{ compose_app_name }}
+  vars:
+    compose_app_file_dest: >-
+      {{ (compose_app_data_path if item.base | default('project') == 'data' else compose_app_project_dir)
+         ~ '/' ~ item.dest }}
+  ansible.builtin.template:
+    src: "{{ compose_app_catalog }}/{{ compose_app_name }}/{{ item.src }}"
+    dest: "{{ compose_app_file_dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+    force: "{{ item.force | default(true) }}"
+  loop: "{{ compose_app_cfg.files | default([]) }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  register: compose_app_files

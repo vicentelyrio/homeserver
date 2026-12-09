@@ -1,0 +1,32 @@
+---
+# attic (file vault): https://github.com/vicentelyrio/attic
+images:
+  attic:
+    repo: ghcr.io/vicentelyrio/attic
+    # renovate: datasource=docker depName=ghcr.io/vicentelyrio/attic
+    tag: "0.4.1@sha256:fbb744a19241b043565dbefbe3c0663d52b0e7ba1d3ca9d1bd367b1c35a152b7"
+data_dir: /opt/attic/data # database and thumbnails (/data)
+settings:
+  port: 4000
+  # Run as this uid:gid to write files owned by a host user, e.g. "1000:1000".
+  # Needs `idmap: [1000]` on the container and the data mount owned by uid 1000.
+  # Empty: root inside the container (host uid 100000).
+  user: ""
+  owner_username: admin
+  secure_cookies: true # served over HTTPS by Traefik / Cloudflare
+  session_ttl_days: 7
+  max_upload_bytes: 53687091200
+  thumbnail_concurrency: 2
+  video_thumbnail_concurrency: 1
+# Each drive is a folder of user files, bind-mounted into the LXC and shown in
+# the UI under its name. Never appdata/ or backups/ (enforced).
+drives:
+  - { name: files, path: /mnt/drives/files }
+required:
+  - name: attic_owner_password_hash
+    value: "{{ attic_owner_password_hash }}"
+    match: "^\\$argon2(id|i|d)\\$"
+env:
+  VAULT_OWNER_PASSWORD_HASH: "{{ attic_owner_password_hash }}"
+files:
+  - { src: config.toml.j2, dest: config.toml }

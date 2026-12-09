@@ -1,15 +1,60 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "docker:pinDigests"],
-  "pre-commit": { "enabled": true },
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests"
+  ],
+  "pre-commit": {
+    "enabled": true
+  },
   "customManagers": [
     {
       "customType": "regex",
       "description": "Docker images and tools pinned in inventory/role vars",
-      "managerFilePatterns": ["/(^|/)(group_vars|host_vars|defaults|vars)/.+\\.ya?ml$/"],
+      "managerFilePatterns": [
+        "/(^|/)(group_vars|host_vars|defaults|vars)/.+\\.ya?ml$/",
+        "/(^|/)apps/[^/]+/app\\.ya?ml$/"
+      ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\S+:\\s*\"?(?<currentValue>[^\"@\\s]+)(@(?<currentDigest>sha256:[a-f0-9]+))?\"?"
       ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "LinuxServer tags: <plex version>-<commit>-ls<build>",
+      "matchPackageNames": [
+        "lscr.io/linuxserver/plex"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\.(?<build>\\d+)-[0-9a-f]+-ls(?<revision>\\d+)$"
+    },
+    {
+      "description": "Immich server and machine-learning must move together",
+      "matchPackageNames": [
+        "ghcr.io/immich-app/immich-server",
+        "ghcr.io/immich-app/immich-machine-learning"
+      ],
+      "groupName": "immich"
+    },
+    {
+      "description": "Immich's database and Redis follow Immich's release compose file, not their own releases",
+      "matchPackageNames": [
+        "ghcr.io/immich-app/postgres",
+        "docker.io/valkey/valkey"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Minecraft image tags carry a Java variant suffix",
+      "matchPackageNames": [
+        "docker.io/itzg/minecraft-server"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?<compatibility>-java\\d+)$"
     }
   ]
 }

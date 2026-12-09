@@ -1,0 +1,14 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# {{ compose_app_phase }}-backup hook for {{ compose_app_name }} in container {{ lxc_container.vmid }} ({{ lxc_container.hostname }}).
+set -euo pipefail
+{% for hook in compose_app_hooks %}
+
+{% if hook.stdout is defined %}
+out={{ (compose_app_dumps_root ~ '/' ~ compose_app_name ~ '/' ~ hook.stdout) | quote }}
+pct exec {{ lxc_container.vmid }} -- sh -c {{ hook.run | quote }}{% if hook.stdout.endswith('.gz') %} | gzip{% endif %} > "$out.tmp"
+mv "$out.tmp" "$out"
+{% else %}
+pct exec {{ lxc_container.vmid }} -- sh -c {{ hook.run | quote }}
+{% endif %}
+{% endfor %}

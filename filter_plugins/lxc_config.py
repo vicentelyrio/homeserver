@@ -8,6 +8,9 @@ Pure functions, unit-tested in tests/test_lxc_config.py:
 - lxc_create_argv(container, template_storage) -> argv for `pct create`
 - lxc_parse_config(text)            -> {key: value} from `pct config` output
 - lxc_diff(container, actual)       -> {argv, set, delete, grow, errors, warnings}
+- lxc_idmap(ids)                    -> `lxc.idmap` lines passing host ids through
+- lxc_conf_set_idmap(raw, lines)    -> raw /etc/pve/lxc/<vmid>.conf with those lines
+- lxc_host_path(path, mounts)       -> host path behind a container path, or None
 """
 
 import ipaddress
@@ -175,6 +178,11 @@ def lxc_validate(containers, defaults=None, forbidden=None):
         for d in c["devices"]:
             if not str(d.get("path", "")).startswith("/dev/"):
                 errors.append("%s: device path must be under /dev/: %s" % (where, d.get("path")))
+        for i in c.get("idmap") or []:
+            if not isinstance(i, int) or isinstance(i, bool) or not 0 < i < 65536:
+                errors.append("%s: idmap entries must be ids between 1 and 65535: %r" % (where, i))
+        if c.get("idmap") and not _bool01(c.get("unprivileged", True)) == "1":
+            errors.append("%s: idmap only applies to unprivileged containers" % where)
     return errors
 
 
@@ -327,6 +335,54 @@ def lxc_diff(c, actual):
     return result
 
 
+def lxc_idmap(ids, shift=100000, size=65536):
+    """Map each id N (uid and gid) to host N; everything else is shifted."""
+    ids = sorted(set(int(i) for i in (ids or [])))
+    if not ids:
+        return []
+    lines = []
+    for kind in ("u", "g"):
+        cur = 0
+        for n in ids:
+            if n > cur:
+                lines.append("%s %d %d %d" % (kind, cur, shift + cur, n - cur))
+            lines.append("%s %d %d 1" % (kind, n, n))
+            cur = n + 1
+        if cur < size:
+            lines.append("%s %d %d %d" % (kind, cur, shift + cur, size - cur))
+    return ["lxc.idmap: " + line for line in lines]
+
+
+def lxc_conf_set_idmap(raw, lines):
+    """Replace the lxc.idmap lines of the main section; snapshots untouched."""
+    text = str(raw)
+    split = re.search(r"(?m)^\[", text)
+    main, rest = (text[:split.start()], text[split.start():]) if split else (text, "")
+    kept = [ln for ln in main.rstrip("\n").split("\n") if ln and not ln.startswith("lxc.idmap")]
+    main = "\n".join(kept + list(lines)) + "\n"
+    return main + ("\n" + rest if rest else "")
+
+
+def lxc_host_path(path, mounts):
+    """Host path behind container `path`, via the longest matching mount dst."""
+    path = posixpath.normpath(str(path))
+    best = None
+    for m in mounts or []:
+        dst = posixpath.normpath(str(m["dst"]))
+        if path == dst or path.startswith(dst.rstrip("/") + "/"):
+            if best is None or len(dst) > len(posixpath.normpath(str(best["dst"]))):
+                best = m
+    if best is None:
+        return None
+    rel = posixpath.relpath(path, posixpath.normpath(str(best["dst"])))
+    return posixpath.normpath(posixpath.join(str(best["src"]), rel))
+
+
+def lxc_paths_overlap(a, b):
+    """True if a and b are the same path or one contains the other."""
+    return _overlaps(str(a), str(b))
+
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -336,4 +392,8 @@ class FilterModule(object):
             "lxc_create_argv": lxc_create_argv,
             "lxc_parse_config": lxc_parse_config,
             "lxc_diff": lxc_diff,
+            "lxc_idmap": lxc_idmap,
+            "lxc_conf_set_idmap": lxc_conf_set_idmap,
+            "lxc_host_path": lxc_host_path,
+            "lxc_paths_overlap": lxc_paths_overlap,
         }

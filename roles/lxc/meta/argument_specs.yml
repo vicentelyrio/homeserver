@@ -15,7 +15,8 @@ argument_specs:
         description: >-
           Containers: vmid, hostname, ip (CIDR, for ip_mode static), cores, memory
           (MiB), disk (GiB), mounts ({src, dst, ro, uid, gid}), devices ({path, gid,
-          uid, mode}), apps. Any lxc_defaults key can be overridden per container.
+          uid, mode}), idmap (host ids passed through unshifted), apps. Any
+          lxc_defaults key can be overridden per container.
       lxc_defaults:
         type: dict
         required: true

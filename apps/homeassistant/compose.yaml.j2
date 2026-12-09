@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+name: homeassistant
+
+services:
+  homeassistant:
+    container_name: homeassistant
+    image: {{ compose_app_cfg.images.homeassistant.repo }}:{{ compose_app_cfg.images.homeassistant.tag }}
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - {{ compose_app_data_path }}:/config
+      - /etc/localtime:/etc/localtime:ro
+    restart: unless-stopped

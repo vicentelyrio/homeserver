@@ -1,0 +1,40 @@
+---
+# Minecraft Java, vanilla (itzg/minecraft-server). No port forward: players join
+# over Tailscale (share this node with friends' tailnets in the Tailscale admin
+# console). online-mode, whitelist and enforce-whitelist are always on.
+images:
+  minecraft:
+    repo: docker.io/itzg/minecraft-server
+    # renovate: datasource=docker depName=docker.io/itzg/minecraft-server
+    tag: "2026.12.0-java25@sha256:a24eddcd8030a3d1debf24ab0a569203838481abf77bcf8225c9ee4254b066b1"
+  tailscale:
+    repo: docker.io/tailscale/tailscale
+    # renovate: datasource=docker depName=docker.io/tailscale/tailscale
+    tag: "v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c"
+data_dir: /opt/minecraft/data
+settings:
+  # Minecraft version. LATEST upgrades the world on a new release (one way);
+  # pin a version (e.g. "1.21.10") to upgrade on your own schedule.
+  version: LATEST
+  memory: 4G # JVM heap; keep it below the LXC's memory
+  motd: ""
+  whitelist: [] # player names; empty = nobody can join
+  ops: []
+  tailscale_hostname: minecraft
+  lan_port: null # e.g. 25565 to also accept LAN players without Tailscale
+dirs:
+  - { path: /opt/minecraft/data/world }
+  - { path: /opt/minecraft/data/tailscale, mode: "0700" }
+required:
+  - { name: minecraft_rcon_password, value: "{{ minecraft_rcon_password }}", match: "^.{16,}$" }
+  - { name: tailscale_authkey, value: "{{ tailscale_authkey }}", match: "^tskey-" }
+env:
+  RCON_PASSWORD: "{{ minecraft_rcon_password }}"
+  TS_AUTHKEY: "{{ tailscale_authkey }}"
+# Pause world saving while rustic reads the world files.
+backup:
+  pre:
+    - run: docker exec minecraft rcon-cli save-off
+    - run: docker exec minecraft rcon-cli save-all flush
+  post:
+    - run: docker exec minecraft rcon-cli save-on

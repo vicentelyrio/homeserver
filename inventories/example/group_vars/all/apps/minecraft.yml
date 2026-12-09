@@ -1,0 +1,7 @@
+---
+app_minecraft:
+  settings:
+    version: LATEST # pin, e.g. "1.21.10", to control world upgrades
+    memory: 4G
+    whitelist: [] # Minecraft player names
+    ops: []

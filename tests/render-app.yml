@@ -1,0 +1,35 @@
+---
+- name: Set the app under test
+  ansible.builtin.set_fact:
+    compose_app_name: "{{ render_pair.1 }}"
+    lxc_container: "{{ render_pair.0 | lxc_merge(lxc_defaults) }}"
+    compose_app_project_dir_override: "{{ render_dir }}/{{ render_pair.1 }}"
+    compose_app_data_path_override: "{{ render_dir }}/{{ render_pair.1 }}/data"
+
+- name: Load and check settings
+  ansible.builtin.include_role:
+    name: compose_app
+    tasks_from: load.yml
+
+- name: Create the data dir stand-in
+  ansible.builtin.file:
+    path: "{{ compose_app_data_path }}"
+    state: directory
+    mode: "0700"
+
+- name: Render files
+  ansible.builtin.include_role:
+    name: compose_app
+    tasks_from: render.yml
+
+- name: Render backup hooks
+  vars:
+    compose_app_phase: "{{ item }}"
+    compose_app_hooks: "{{ (compose_app_cfg.backup | default({}))[item] | default([]) }}"
+    compose_app_dumps_root: /srv/data/backups/dumps
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/compose_app/templates/backup-hook.j2"
+    dest: "{{ render_dir }}/{{ compose_app_name }}/hook-{{ item }}.sh"
+    mode: "0700"
+  loop: [pre, post]
+  when: compose_app_hooks | length > 0

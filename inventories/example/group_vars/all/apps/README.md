@@ -1,4 +1,5 @@
-# Per-app vars
+# Per-app overrides
 
-One file per app (`immich.yml`, `plex.yml`, ...), added in milestone 5.
-Image pins carry a `# renovate:` comment so Renovate can update them.
+One file per app (`attic.yml`, `minecraft.yml`, ...) defining `app_<name>`,
+merged recursively over the catalog defaults in `apps/<name>/app.yml`.
+Only set what differs; secrets stay in `secrets.sops.yml`.

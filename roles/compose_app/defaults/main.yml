@@ -1,0 +1,17 @@
+---
+# App catalog: apps/<name>/{app.yml,compose.yaml.j2,...} at the repo root.
+compose_app_catalog: "{{ role_path }}/../../apps"
+# Compose projects live in the container rootfs (rebuildable); data lives in
+# the bind-mounted data_dir of each app.
+compose_app_root: /opt
+# Must match pve_backup_hooks_dir.
+compose_app_hooks_dir: /etc/homelab/backup-hooks
+# Hooks with `stdout` write here on the host (a rustic source).
+compose_app_dumps_root: "{{ data_root }}/backups/dumps"
+# Host paths an app's `drives` may never resolve to (nor contain).
+compose_app_drive_forbidden:
+  - "{{ data_root }}/appdata"
+  - "{{ data_root }}/backups"
+# Wait for containers to be running/healthy after `up`.
+compose_app_wait: false
+compose_app_wait_timeout: 300

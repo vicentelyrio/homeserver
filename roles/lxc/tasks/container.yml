@@ -69,6 +69,29 @@
       when: lxc_delta.resize_argv | length > 0
       changed_when: true
 
+# pct cannot set raw lxc.* keys, so the idmap lines are written into the
+# config file directly (with tee: /etc/pve does not support Ansible's
+# atomic rename + chmod).
+- name: Read the raw config of {{ lxc_ct.hostname }}
+  ansible.builtin.slurp:
+    src: /etc/pve/lxc/{{ lxc_ct.vmid }}.conf
+  register: lxc_raw
+  when: not ansible_check_mode or lxc_conf.results[0].stat.exists
+
+- name: Write lxc.idmap lines of {{ lxc_ct.hostname }}
+  vars:
+    lxc_raw_text: "{{ lxc_raw.content | b64decode }}"
+    lxc_new_text: "{{ lxc_raw_text | lxc_conf_set_idmap(lxc_ct.idmap | default([]) | lxc_idmap(lxc_id_shift)) }}"
+  ansible.builtin.command:
+    cmd: tee /etc/pve/lxc/{{ lxc_ct.vmid }}.conf
+    stdin: "{{ lxc_new_text }}"
+    stdin_add_newline: false
+  register: lxc_idmap_write
+  when:
+    - lxc_raw is not skipped
+    - lxc_new_text != lxc_raw_text
+  changed_when: true
+
 - name: Start and prepare container {{ lxc_ct.hostname }}
   when: not ansible_check_mode
   block:
@@ -93,7 +116,8 @@
     - name: Apply pending changes
       when:
         - "'running' in lxc_status.stdout"
-        - (lxc_pending.results[0].stdout | lxc_parse_config) != (lxc_pending.results[1].stdout | lxc_parse_config)
+        - (lxc_idmap_write is changed) or
+          (lxc_pending.results[0].stdout | lxc_parse_config) != (lxc_pending.results[1].stdout | lxc_parse_config)
       block:
         - name: Reboot container to apply pending changes
           ansible.builtin.command: pct reboot {{ lxc_ct.vmid }} --timeout {{ lxc_reboot_timeout }}

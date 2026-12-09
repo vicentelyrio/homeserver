@@ -39,6 +39,11 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_*.py'
           ansible-playbook -i inventories/example tests/render-lxc.yml
+      - name: Apps render, pins, .env quoting (docker compose config)
+        run: |
+          D="$(mktemp -d)"
+          RENDER_DIR="$D" ansible-playbook -i inventories/example tests/render-apps.yml
+          tests/compose-config.sh "$D"
 
   gitleaks:
     runs-on: ubuntu-latest

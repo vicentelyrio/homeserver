@@ -1,0 +1,16 @@
+# Created once by Ansible (homeserver repo); edit freely, it is not overwritten.
+default_config:
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+{% if compose_app_cfg.settings.trusted_proxies | length > 0 %}
+
+# Behind Traefik (https://home.<lan_domain>).
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+{% for ip in compose_app_cfg.settings.trusted_proxies %}
+    - {{ ip }}
+{% endfor %}
+{% endif %}

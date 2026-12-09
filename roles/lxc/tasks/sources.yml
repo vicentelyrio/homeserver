@@ -33,9 +33,13 @@
   ansible.builtin.file:
     path: "{{ item.1.src }}"
     state: directory
-    owner: "{{ lxc_id_shift + (item.1.uid | default(0) | int) }}"
-    group: "{{ lxc_id_shift + (item.1.gid | default(item.1.uid | default(0)) | int) }}"
+    owner: "{{ lxc_uid if lxc_uid in lxc_passthrough else lxc_id_shift + lxc_uid }}"
+    group: "{{ lxc_gid if lxc_gid in lxc_passthrough else lxc_id_shift + lxc_gid }}"
     mode: "0750"
+  vars:
+    lxc_uid: "{{ item.1.uid | default(0) | int }}"
+    lxc_gid: "{{ item.1.gid | default(item.1.uid | default(0)) | int }}"
+    lxc_passthrough: "{{ item.0.idmap | default([]) | map('int') | list }}"
   loop: "{{ lxc_sources_missing }}"
   loop_control:
     label: "{{ item.1.src }}"

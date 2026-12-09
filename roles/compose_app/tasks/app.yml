@@ -1,0 +1,41 @@
+---
+- name: Load settings of {{ compose_app_name }}
+  ansible.builtin.include_tasks: load.yml
+
+- name: Create missing data subdirs of {{ compose_app_name }}
+  ansible.builtin.include_tasks: dirs.yml
+  when: compose_app_cfg.dirs | default([]) | length > 0
+
+- name: Render files of {{ compose_app_name }}
+  ansible.builtin.include_tasks: render.yml
+
+- name: Validate the compose project of {{ compose_app_name }}
+  ansible.builtin.command: docker compose config --quiet
+  args:
+    chdir: "{{ compose_app_project_dir }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Start {{ compose_app_name }}
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_app_project_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: "{{ compose_app_wait }}"
+    wait_timeout: "{{ compose_app_wait_timeout }}"
+  register: compose_app_up
+
+- name: Restart after a config file change of {{ compose_app_name }}
+  community.docker.docker_compose_v2:
+    project_src: "{{ compose_app_project_dir }}"
+    state: restarted
+  when:
+    - compose_app_files.results | selectattr('changed') | map(attribute='item.restart', default=true) | select | list | length > 0
+    - compose_app_up is not changed
+
+- name: Install on the host the backup hooks of {{ compose_app_name }}
+  ansible.builtin.include_tasks: hooks.yml
+  args:
+    apply:
+      delegate_to: "{{ lxc_pve_host }}"

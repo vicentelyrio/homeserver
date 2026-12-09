@@ -116,7 +116,7 @@ containers:
     memory: 4096
     disk: 16
     mounts:
-      - { src: "{{ data_root }}/appdata/plex", dst: /opt/plex/config }
+      - { src: "{{ data_root }}/appdata/plex", dst: /opt/plex/data, uid: 1000 } # Plex runs as uid 1000
       - { src: "{{ media_root }}", dst: /media, ro: true }
     devices:
       - { path: /dev/dri/renderD128, gid: 104 } # gid of `render` inside the container
@@ -128,7 +128,7 @@ containers:
     memory: 2048
     disk: 8
     mounts:
-      - { src: "{{ data_root }}/appdata/homeassistant", dst: /opt/homeassistant/config }
+      - { src: "{{ data_root }}/appdata/homeassistant", dst: /opt/homeassistant/data }
     devices: []
     apps: [homeassistant]
   - vmid: 103
@@ -148,11 +148,14 @@ containers:
     memory: 2048
     disk: 8
     mounts:
-      - { src: "{{ data_root }}/appdata/attic", dst: /opt/attic/data }
-      # Drives: user-file folders only, never appdata/ or backups/.
-      - { src: "{{ data_root }}/files", dst: /mnt/drives/files } # compose maps /mnt/drives/<name> to /data/roots/<name>
+      - { src: "{{ data_root }}/appdata/attic", dst: /opt/attic/data, uid: 1000 }
+      # Drives: user-file folders only, never appdata/ or backups/ (see apps/attic.yml).
+      - { src: "{{ data_root }}/files", dst: /mnt/drives/files }
       - { src: "{{ media_root }}", dst: /mnt/drives/media }
     devices: []
+    # Host uid/gid 1000 owns the user files: pass it through unshifted so attic
+    # (running as 1000:1000) can write them. Other ids stay shifted.
+    idmap: [1000]
     apps: [attic]
   - vmid: 105
     hostname: games
@@ -170,6 +173,7 @@ containers:
 # LAN names: https://<name>.<lan_domain>. Add one public Cloudflare DNS record
 # `*.<lan_domain>` pointing to the edge container's LAN IP.
 lan_domain: home.example.com
+traefik_acme_email: admin@example.com # Let's Encrypt account (expiry notices)
 proxy_routes:
   - { name: photos, url: "http://192.0.2.20:2283" }
   - { name: plex, url: "http://192.0.2.21:32400" }

@@ -1,0 +1,52 @@
+# {{ ansible_managed }}
+{% set img = compose_app_cfg.images %}
+{% set s = compose_app_cfg.settings %}
+name: minecraft
+
+services:
+  # Network namespace for the game server: reachable on the tailnet only.
+  tailscale:
+    container_name: minecraft_tailscale
+    image: {{ img.tailscale.repo }}:{{ img.tailscale.tag }}
+    hostname: {{ s.tailscale_hostname }}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: {{ s.tailscale_hostname | to_json }}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+    volumes:
+      - {{ compose_app_data_path }}/tailscale:/var/lib/tailscale
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - net_admin
+      - net_raw
+{% if s.lan_port %}
+    ports:
+      - "{{ s.lan_port | int }}:25565"
+{% endif %}
+    restart: unless-stopped
+
+  minecraft:
+    container_name: minecraft
+    image: {{ img.minecraft.repo }}:{{ img.minecraft.tag }}
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
+    environment:
+      EULA: "TRUE"
+      TYPE: VANILLA
+      VERSION: {{ s.version | string | to_json }}
+      MEMORY: {{ s.memory | string | to_json }}
+      ONLINE_MODE: "TRUE"
+      ENABLE_WHITELIST: "TRUE"
+      ENFORCE_WHITELIST: "TRUE"
+      WHITELIST: {{ s.whitelist | join(',') | to_json }}
+      OPS: {{ s.ops | join(',') | to_json }}
+      MOTD: {{ s.motd | to_json }}
+      RCON_PASSWORD: ${RCON_PASSWORD}
+    volumes:
+      - {{ compose_app_data_path }}/world:/data
+    stop_grace_period: 2m
+    restart: unless-stopped

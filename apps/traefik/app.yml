@@ -1,0 +1,24 @@
+---
+# Traefik: HTTPS for https://<name>.<lan_domain> on the LAN, with one wildcard
+# certificate from Let's Encrypt (Cloudflare DNS-01). Routes come from
+# `proxy_routes`. No Docker socket is mounted.
+images:
+  traefik:
+    repo: docker.io/library/traefik
+    # renovate: datasource=docker depName=docker.io/library/traefik
+    tag: "v3.8.1@sha256:e7db1d52872c35deece0a5094549bd49ff8f63f940b88b92b9fc6a48a80c729a"
+data_dir: /opt/traefik/data # acme.json (the certificate and its key)
+settings:
+  domain: "{{ lan_domain }}"
+  routes: "{{ proxy_routes }}"
+  acme_email: "{{ traefik_acme_email | default('') }}"
+  acme_staging: false # true while testing, to avoid Let's Encrypt rate limits
+  dns_resolvers: ["1.1.1.1:53", "1.0.0.1:53"]
+required:
+  - { name: traefik_acme_email, value: "{{ traefik_acme_email | default('') }}", match: "^[^@\\s]+@[^@\\s]+$" }
+  - { name: cloudflare_dns_api_token, value: "{{ cloudflare_dns_api_token }}", match: "^.{20,}$" }
+env:
+  CF_DNS_API_TOKEN: "{{ cloudflare_dns_api_token }}"
+files:
+  # Traefik watches this dir: route changes apply without a restart.
+  - { src: routes.yml.j2, dest: dynamic/routes.yml, restart: false }

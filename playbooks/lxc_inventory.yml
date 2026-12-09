@@ -20,6 +20,7 @@
         ansible_host: "{{ ansible_host | default(inventory_hostname) }}"
         ansible_user: root
         proxmox_vmid: "{{ item.vmid }}"
+        lxc_pve_host: "{{ inventory_hostname }}"
         lxc_container: "{{ item | lxc_merge(lxc_defaults) }}"
       loop: "{{ containers }}"
       loop_control:

@@ -156,5 +156,43 @@ class Diff(unittest.TestCase):
         self.assertEqual(L.lxc_diff(ct(), self.live(text))["argv"], [])
 
 
+class Idmap(unittest.TestCase):
+    def test_passthrough_1000(self):
+        self.assertEqual(L.lxc_idmap([1000]), [
+            "lxc.idmap: u 0 100000 1000", "lxc.idmap: u 1000 1000 1",
+            "lxc.idmap: u 1001 101001 64535",
+            "lxc.idmap: g 0 100000 1000", "lxc.idmap: g 1000 1000 1",
+            "lxc.idmap: g 1001 101001 64535"])
+
+    def test_ranges_cover_65536_ids(self):
+        lines = [ln.split() for ln in L.lxc_idmap([1000, 1001, 33]) if " u " in ln]
+        self.assertEqual(sum(int(x[-1]) for x in lines), 65536)
+        self.assertEqual(L.lxc_idmap([]), [])
+
+    def test_conf_rewrite_keeps_snapshots(self):
+        raw = "arch: amd64\nlxc.idmap: u 0 100000 65536\nhostname: x\n\n[snap]\nlxc.idmap: old\n"
+        out = L.lxc_conf_set_idmap(raw, ["lxc.idmap: new"])
+        self.assertEqual(out, "arch: amd64\nhostname: x\nlxc.idmap: new\n\n[snap]\nlxc.idmap: old\n")
+        self.assertEqual(L.lxc_conf_set_idmap(out, ["lxc.idmap: new"]), out)
+
+    def test_validate(self):
+        errors = L.lxc_validate([dict(CT, idmap=[0])], DEFAULTS, FORBIDDEN)
+        self.assertTrue(any("idmap" in e for e in errors))
+        self.assertEqual(L.lxc_validate([dict(CT, idmap=[1000])], DEFAULTS, FORBIDDEN), [])
+
+
+class HostPath(unittest.TestCase):
+    MOUNTS = [{"src": "/srv/data/appdata/attic", "dst": "/opt/attic/data"},
+              {"src": "/srv/data/files", "dst": "/mnt/drives/files"},
+              {"src": "/srv/data", "dst": "/mnt"}]
+
+    def test_longest_match(self):
+        self.assertEqual(L.lxc_host_path("/mnt/drives/files/x", self.MOUNTS), "/srv/data/files/x")
+        self.assertEqual(L.lxc_host_path("/mnt/drives/files", self.MOUNTS), "/srv/data/files")
+        self.assertEqual(L.lxc_host_path("/mnt/other", self.MOUNTS), "/srv/data/other")
+        self.assertIsNone(L.lxc_host_path("/opt/x", self.MOUNTS))
+        self.assertIsNone(L.lxc_host_path("/mnt-x", self.MOUNTS[:2]))
+
+
 if __name__ == "__main__":
     unittest.main()

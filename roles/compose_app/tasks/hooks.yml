@@ -1,0 +1,41 @@
+---
+# Runs on the Proxmox host. Hooks run inside the container with `pct exec`.
+- name: Create the dump dir of {{ compose_app_name }}
+  ansible.builtin.file:
+    path: "{{ compose_app_dumps_root }}/{{ compose_app_name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: >-
+    (compose_app_cfg.backup | default({})).values() | flatten
+    | selectattr('stdout', 'defined') | list | length > 0
+
+- name: Create hook dirs
+  ansible.builtin.file:
+    path: "{{ compose_app_hooks_dir }}/{{ item }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [pre, post]
+
+- name: Install or remove backup hooks of {{ compose_app_name }}
+  vars:
+    compose_app_phase: "{{ item }}"
+    compose_app_hooks: "{{ (compose_app_cfg.backup | default({}))[item] | default([]) }}"
+  ansible.builtin.template:
+    src: backup-hook.j2
+    dest: "{{ compose_app_hooks_dir }}/{{ item }}.d/50-app-{{ compose_app_name }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop: [pre, post]
+  when: compose_app_hooks | length > 0
+
+- name: Remove unused backup hooks of {{ compose_app_name }}
+  ansible.builtin.file:
+    path: "{{ compose_app_hooks_dir }}/{{ item }}.d/50-app-{{ compose_app_name }}"
+    state: absent
+  loop: [pre, post]
+  when: (compose_app_cfg.backup | default({}))[item] | default([]) | length == 0

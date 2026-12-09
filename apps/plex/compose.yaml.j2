@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+{% set s = compose_app_cfg.settings %}
+name: plex
+
+services:
+  plex:
+    container_name: plex
+    image: {{ compose_app_cfg.images.plex.repo }}:{{ compose_app_cfg.images.plex.tag }}
+    network_mode: host
+    environment:
+      PUID: "{{ s.puid }}"
+      PGID: "{{ s.pgid }}"
+      VERSION: docker # updates come from new image tags only
+      TZ: ${TZ}
+      PLEX_CLAIM: ${PLEX_CLAIM}
+    volumes:
+      - {{ compose_app_data_path }}:/config
+      - {{ s.media_dir }}:/media:ro
+{% if s.render_device %}
+    devices:
+      - {{ s.render_device }}:{{ s.render_device }}
+{% endif %}
+    restart: unless-stopped

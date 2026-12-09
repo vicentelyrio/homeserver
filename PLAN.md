@@ -76,13 +76,14 @@ SOPS keys and secrets never live on the host.
 7. **Containers carry an `apps:` list.** One app per LXC or a group per LXC
    (e.g. Plex with *arr apps sharing a media mount) is an inventory choice, not
    a code change.
-8. **Plex and Home Assistant are `compose_app` instances**, not bespoke roles.
-   `compose_app` supports extra templated files (e.g. HA's
-   `configuration.yaml`). Only `app_immich` is its own role.
-9. **Immich starts fresh on the latest release.** No DB adoption mode. Its DB
-   gets a pre-backup `pg_dump` hook; rustic backs up the dump, not the live data
-   dir. Images: Immich's official compose at a pinned release;
-   Plex `lscr.io/linuxserver/plex`.
+8. **Every app is a catalog entry** (`apps/<name>/`: `app.yml`, `compose.yaml.j2`,
+   extra templates), deployed by one `compose_app` role. Immich included:
+   its DB dump is a generic backup hook, so no `app_immich` role is needed.
+   Inventory overrides per app via `app_<name>`. (ADR 0007)
+9. **Immich starts fresh on the latest release** (v3.4.2). No DB adoption mode.
+   A pre-backup `pg_dumpall` hook writes a gzipped dump on the host; rustic backs
+   up the dump, not the live data dir. The compose file follows the release's
+   `docker-compose.yml`. Plex is `lscr.io/linuxserver/plex`.
 10. **`.env` values are single-quoted** (Compose treats single-quoted dotenv
     values literally), via a filter that also handles embedded `'`. This
     replaces `$` → `$$` escaping. A test covers Argon2-style hashes.
@@ -158,8 +159,9 @@ homeserver/
 │   ├── host.yml  storage.yml  backup.yml  containers.yml  apps.yml
 ├── roles/
 │   ├── pve_base  pve_network  pve_storage  pve_backup
-│   ├── lxc  docker  compose_app  app_immich
-├── filter_plugins/            # dotenv quoting filter (M5)
+│   ├── lxc  guest_base  docker  compose_app
+├── apps/                      # app catalog: <name>/{app.yml,compose.yaml.j2,...}
+├── filter_plugins/            # lxc_config (pct diff, idmap), dotenv
 ├── tests/                     # canary + filter tests
 ├── mikrotik/README.md         # stub
 ├── tofu/README.md             # stub (Cloudflare later)
@@ -185,7 +187,7 @@ homeserver/
   `{uuid, path, fstype, opts}`; `nofail` always added), `protected_paths`,
   `pve_storage_dirs`
 - Containers: `lxc_defaults`, `containers` (list: `vmid`, `hostname`, `ip`,
-  `cores`, `memory`, `disk`, `mounts`, `devices`, `apps`)
+  `cores`, `memory`, `disk`, `mounts`, `devices`, `idmap`, `apps`)
 - Backup: `rustic_version`, `rustic_sha256`, `rustic_repos` (by profile name:
   `repository`, `password`, `options`, optional `sources`), `rustic_sources`,
   `rustic_excludes`, `rustic_password` (SOPS), `rustic_s3_*` (SOPS),
@@ -193,7 +195,8 @@ homeserver/
   `vzdump_keep`, `vzdump_schedule`
 - Proxy: `lan_domain`, `proxy_routes` (list of `{name, url}`),
   `cloudflare_dns_api_token` (SOPS)
-- Apps: `group_vars/all/apps/<app>.yml`; secrets in SOPS: `cloudflared_token`,
+- Apps: `app_<name>` overrides in `group_vars/all/apps/<app>.yml`,
+  `traefik_acme_email`; secrets in SOPS: `cloudflared_token`,
   `attic_owner_password_hash`, `minecraft_rcon_password`, `tailscale_authkey`,
   `plex_claim_token`, `immich_db_password`
 
@@ -217,8 +220,18 @@ homeserver/
 | sops / age (controller tools) | 3.13.3 / 1.4.0 |
 | LXC template | `debian-13-standard_13.6-1_amd64.tar.zst` |
 
-Docker images (Immich, Plex, Home Assistant, attic, Minecraft, Tailscale,
-cloudflared, Traefik) are looked up and pinned when M5 starts.
+Docker images, pinned by tag + digest in `apps/*/app.yml` (Renovate updates them):
+
+| Image | Tag |
+|---|---|
+| Immich server / machine-learning | v3.4.2 (valkey 9, postgres 14-vectorchord0.4.3 as in its compose) |
+| lscr.io/linuxserver/plex | 1.43.6.11212-fa660d0cd-ls337 |
+| home-assistant | 2026.12.1 |
+| ghcr.io/vicentelyrio/attic | 0.4.1 |
+| itzg/minecraft-server | 2026.12.0-java25 |
+| tailscale/tailscale | v1.106.4 |
+| cloudflare/cloudflared | 2026.12.0 |
+| traefik | v3.8.1 |
 
 ## Milestones
 
@@ -244,9 +257,11 @@ owner's input. The order favours getting the owner's server back.
    the pct diff logic is a filter plugin with unit tests (a second run against
    the config `pct create` produces is a no-op); `guest_base` and `docker`
    run inside guests via `proxmox_pct_remote`. Real-host run pending.
-5. **Apps.** `compose_app` (+ dotenv filter and tests), `app_immich`; Plex, Home
-   Assistant, attic, Minecraft (+ Tailscale), cloudflared and Traefik as
-   `compose_app` instances. Renovate config.
+5. **Apps.** `compose_app` (+ dotenv filter and tests) and the `apps/`
+   catalog: Immich, Plex, Home Assistant, attic, Minecraft (+ Tailscale),
+   cloudflared, Traefik. Renovate config. **Built**: every app renders from the
+   example inventory, images are digest-pinned, and `docker compose config`
+   reads the `.env` back literally. Real-host run pending.
 6. **Docs.** `restore.md` end to end, `testing.md`, drift check.
 
 ## Open items for the owner

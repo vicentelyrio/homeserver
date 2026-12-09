@@ -1,0 +1,6 @@
+---
+- name: Deploy each app of this container
+  ansible.builtin.include_tasks: app.yml
+  loop: "{{ lxc_container.apps }}"
+  loop_control:
+    loop_var: compose_app_name

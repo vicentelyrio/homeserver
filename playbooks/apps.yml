@@ -1,5 +1,9 @@
 ---
+- name: Add containers to the inventory
+  ansible.builtin.import_playbook: lxc_inventory.yml
+
 - name: Deploy Docker apps into containers
-  hosts: proxmox
+  hosts: lxc_guests
   gather_facts: false
-  tasks: [] # implemented in milestone 5
+  roles:
+    - compose_app

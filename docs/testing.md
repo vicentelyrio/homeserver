@@ -10,6 +10,11 @@
   diff is a no-op on a container `pct create` just made, keeps the MAC and
   GUI-only settings, removes unlisted bind mounts, never shrinks disks, and
   refuses protected mount sources
+- `tests/test_dotenv.py` + `tests/render-apps.yml` + `tests/compose-config.sh`:
+  every catalog app renders from the example inventory; images are pinned by
+  tag + digest; no secret reaches `compose.yaml`; hooks pass `bash -n`;
+  `docker compose config` accepts each project and reads an Argon2 hash with
+  `$` and `'` from `.env` back unchanged
 - `tests/backup-guard.sh` + `tests/render-backup.yml`: rustic profiles render as
   valid TOML, scripts pass `bash -n`, and a local repository inside a backup
   source (or one without a password) is refused
@@ -50,5 +55,9 @@ real host. The test VM is the **only** place where arrays are created, by hand.
    | change a mount's `ro`, rerun | one `pct set`, container rebooted, mount read-only |
    | wrong vmid (existing container, other hostname) | refused |
    | `lxc_inventory.yml` + `ansible lxc_guests -m ping` | pong through `pct`, no SSH in guests |
+   | `apps.yml` (with real or test secrets) | every app up; second run `changed=0` |
+   | `systemctl start homelab-backup` | Immich dump in `backups/dumps/immich`; Minecraft save-off/on in the journal |
+   | attic drive pointing into `appdata/` | refused |
+   | file owned by host uid 1000 in a drive (container `idmap: [1000]`) | writable from attic |
 
 4. Throw the VM away when done.

@@ -1,0 +1,12 @@
+---
+# Cloudflare Tunnel connector. Public hostnames and their targets are set in
+# the Cloudflare dashboard (later: tofu/). Remember the 100 MB upload limit.
+images:
+  cloudflared:
+    repo: docker.io/cloudflare/cloudflared
+    # renovate: datasource=docker depName=docker.io/cloudflare/cloudflared
+    tag: "2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254"
+required:
+  - { name: cloudflared_token, value: "{{ cloudflared_token }}", match: "^[A-Za-z0-9+/=_-]{32,}$" }
+env:
+  TUNNEL_TOKEN: "{{ cloudflared_token }}"

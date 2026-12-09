@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Based on docker/config.toml of the attic release.
+{% set s = compose_app_cfg.settings %}
+listen = "0.0.0.0:4000"
+db_path = "/data/attic.db"
+max_upload_bytes = {{ s.max_upload_bytes | int }}
+roots_dir = "/data/roots"
+thumbs_dir = "/data/thumbs"
+thumbnail_concurrency = {{ s.thumbnail_concurrency | int }}
+video_thumbnail_concurrency = {{ s.video_thumbnail_concurrency | int }}
+
+[auth]
+owner_username = {{ s.owner_username | to_json }}
+secure_cookies = {{ s.secure_cookies | bool | lower }}
+session_ttl_days = {{ s.session_ttl_days | int }}

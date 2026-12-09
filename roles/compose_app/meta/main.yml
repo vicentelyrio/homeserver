@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: homeserver
+  description: Deploy catalog apps (apps/<name>) with Docker Compose inside an LXC guest
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+dependencies: []

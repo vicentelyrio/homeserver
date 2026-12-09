@@ -1,0 +1,4 @@
+---
+app_immich:
+  settings:
+    db_storage_type: HDD # appdata is on the RAID (spinning disks)

@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+{% set s = compose_app_cfg.settings %}
+name: attic
+
+services:
+  attic:
+    container_name: attic
+    image: {{ compose_app_cfg.images.attic.repo }}:{{ compose_app_cfg.images.attic.tag }}
+{% if s.user %}
+    user: {{ s.user | string | to_json }}
+{% endif %}
+    ports:
+      - "{{ s.port }}:4000"
+    volumes:
+      - {{ compose_app_data_path }}:/data
+      - ./config.toml:/app/config.toml:ro
+{% for drive in compose_app_cfg.drives %}
+      - {{ drive.path }}:/data/roots/{{ drive.name }}
+{% endfor %}
+    environment:
+      VAULT_OWNER_PASSWORD_HASH: ${VAULT_OWNER_PASSWORD_HASH:?set attic_owner_password_hash}
+    restart: unless-stopped

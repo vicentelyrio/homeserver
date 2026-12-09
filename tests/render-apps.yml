@@ -1,0 +1,30 @@
+---
+# Renders every app the example containers list (compose.yaml, .env, extra
+# files, backup hooks) into RENDER_DIR/<app>/, using the compose_app role's own
+# tasks, then checks them with tests/check-apps.py. CI also runs
+# `docker compose config` on each (tests/compose-config.sh).
+- name: Render catalog apps
+  hosts: pve
+  connection: local
+  gather_facts: false
+  vars:
+    render_dir: "{{ lookup('env', 'RENDER_DIR') | default('/tmp/homeserver-render', true) }}"
+    # Fake secrets, shaped like real ones.
+    immich_db_password: ExamplePassword1234
+    plex_claim_token: CHANGE-ME
+    cloudflared_token: example-tunnel-token-000000000000000000
+    cloudflare_dns_api_token: example-cloudflare-token-not-real
+    attic_owner_password_hash: "$argon2id$v=19$m=19456,t=2,p=1$ZXhhbXBsZQ$it's-a-fake-hash"
+    minecraft_rcon_password: example-rcon-password
+    tailscale_authkey: tskey-auth-example-not-real
+  tasks:
+    - name: Render each app of each container
+      ansible.builtin.include_tasks: render-app.yml
+      loop: "{{ containers | subelements('apps') }}"
+      loop_control:
+        loop_var: render_pair
+        label: "{{ render_pair.0.hostname }}: {{ render_pair.1 }}"
+
+    - name: Check the rendered files
+      ansible.builtin.command: "{{ ansible_playbook_python }} {{ playbook_dir }}/check-apps.py {{ render_dir }}"
+      changed_when: false

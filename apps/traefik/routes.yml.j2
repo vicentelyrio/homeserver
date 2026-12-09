@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+{% set s = compose_app_cfg.settings %}
+http:
+  routers:
+{% for r in s.routes %}
+    {{ r.name }}:
+      rule: {{ ('Host(`' ~ r.name ~ '.' ~ s.domain ~ '`)') | to_json }}
+      entryPoints: [websecure]
+      service: {{ r.name }}
+{% endfor %}
+  services:
+{% for r in s.routes %}
+    {{ r.name }}:
+      loadBalancer:
+        servers:
+          - url: {{ r.url | to_json }}
+{% endfor %}

@@ -1,0 +1,7 @@
+---
+app_attic:
+  settings:
+    user: "1000:1000" # matches `idmap: [1000]` on the files container
+  drives:
+    - { name: files, path: /mnt/drives/files }
+    - { name: media, path: /mnt/drives/media }

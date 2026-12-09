@@ -1,0 +1,48 @@
+---
+# Loads and checks one app's settings into compose_app_cfg,
+# compose_app_project_dir and compose_app_data_path.
+- name: Load the catalog entry for {{ compose_app_name }}
+  ansible.builtin.include_vars:
+    file: "{{ compose_app_catalog }}/{{ compose_app_name }}/app.yml"
+    name: compose_app_def
+
+- name: Merge inventory overrides (app_{{ compose_app_name }})
+  ansible.builtin.set_fact:
+    compose_app_cfg: >-
+      {{ compose_app_def | combine(lookup('ansible.builtin.vars', 'app_' ~ compose_app_name, default={}),
+         recursive=True) }}
+
+- name: Set paths for {{ compose_app_name }}
+  ansible.builtin.set_fact:
+    compose_app_project_dir: "{{ compose_app_project_dir_override | default(compose_app_root ~ '/' ~ compose_app_name) }}"
+    compose_app_data_path: "{{ compose_app_data_path_override | default(compose_app_cfg.data_dir | default('')) }}"
+
+- name: Check required settings of {{ compose_app_name }}
+  ansible.builtin.assert:
+    that:
+      - item.value | string is match(item.match)
+      - item.value | string != 'CHANGE-ME'
+    fail_msg: "{{ compose_app_name }}: `{{ item.name }}` is missing or does not match {{ item.match }}"
+    quiet: true
+  loop: "{{ compose_app_cfg.required | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# Drives are user-file folders the app may change freely. They must never be
+# backed by app state or the backup repository.
+- name: Check the drives of {{ compose_app_name }}
+  vars:
+    compose_app_drive_host: "{{ item.path | lxc_host_path(lxc_container.mounts) | default('', true) }}"
+  ansible.builtin.assert:
+    that:
+      - compose_app_drive_host | length > 0
+      - compose_app_drive_forbidden | map('lxc_paths_overlap', compose_app_drive_host) | select | list | length == 0
+    fail_msg: >-
+      {{ compose_app_name }}: drive {{ item.name }} ({{ item.path }}) maps to host
+      path '{{ compose_app_drive_host }}', which is not a bind mount or overlaps
+      {{ compose_app_drive_forbidden }}.
+    quiet: true
+  loop: "{{ compose_app_cfg.drives | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"

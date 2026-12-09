@@ -1,0 +1,19 @@
+---
+# Plex (LinuxServer image). Host networking, as LinuxServer recommends.
+images:
+  plex:
+    repo: lscr.io/linuxserver/plex
+    # renovate: datasource=docker depName=lscr.io/linuxserver/plex
+    tag: "1.43.6.11212-fa660d0cd-ls337@sha256:45555824a9d1559dea24d68a41fa2feed4dfccd584a87314530add33585451ea"
+data_dir: /opt/plex/data # Plex library metadata (/config)
+settings:
+  # uid/gid Plex runs as inside the container; match the data mount's uid/gid.
+  puid: 1000
+  pgid: 1000
+  media_dir: /media # read-only media bind mount inside the LXC
+  # Hardware transcoding: the LXC needs the device (containers[].devices).
+  render_device: /dev/dri/renderD128 # "" to disable
+env:
+  TZ: "{{ pve_timezone | default('Etc/UTC') }}"
+  # Only used on the first start; tokens from https://plex.tv/claim expire in 4 minutes.
+  PLEX_CLAIM: "{{ '' if (plex_claim_token | default('CHANGE-ME')) == 'CHANGE-ME' else plex_claim_token }}"

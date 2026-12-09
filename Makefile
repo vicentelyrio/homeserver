@@ -2,7 +2,7 @@ VENV ?= .venv
 BIN  := $(abspath $(VENV))/bin
 INV  ?= inventories/example
 
-.PHONY: setup lint syntax canary leaks installer-test backup-test lxc-test check
+.PHONY: setup lint syntax canary leaks installer-test backup-test lxc-test app-test check
 
 setup: ## Create venv, install Python deps, collections and git hooks
 	python3 -m venv $(VENV)
@@ -29,10 +29,13 @@ lxc-test: ## pct config diff logic (unit) + example containers render
 	$(BIN)/python -m unittest discover -s tests -p 'test_*.py'
 	$(BIN)/ansible-playbook -i $(INV) tests/render-lxc.yml
 
+app-test: ## Render every catalog app; check pins, .env quoting, hooks (+ compose config if Docker)
+	D=$$(mktemp -d) && RENDER_DIR=$$D $(BIN)/ansible-playbook -i $(INV) tests/render-apps.yml && tests/compose-config.sh $$D
+
 canary: ## Prove gitleaks catches a planted secret
 	PATH="$(BIN):$$PATH" tests/gitleaks-canary.sh
 
 leaks: ## Scan the working tree for secrets
 	$(BIN)/gitleaks dir --no-banner --config .gitleaks.toml --redact .
 
-check: lint syntax installer-test backup-test lxc-test leaks canary
+check: lint syntax installer-test backup-test lxc-test app-test leaks canary

@@ -14,6 +14,16 @@
   loop_control:
     label: "{{ item.hostname }}"
 
+- name: Allow root to map passed-through ids (subuid/subgid)
+  ansible.builtin.lineinfile:
+    path: "{{ item.0 }}"
+    line: "root:{{ item.1 }}:1"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ ['/etc/subuid', '/etc/subgid'] | product(lxc_containers | map(attribute='idmap', default=[]) | flatten | unique) | list }}"
+
 - name: Download templates
   ansible.builtin.include_tasks: templates.yml
 

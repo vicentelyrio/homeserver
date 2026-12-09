@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy the apps listed on this container
+    description:
+      - For each name in lxc_container.apps, loads apps/<name>/app.yml, merges the
+        inventory's app_<name> over it, checks required secrets, renders compose.yaml,
+        a single-quoted .env and extra files, runs `docker compose up`, and installs
+        the app's backup hooks on the Proxmox host.
+    options:
+      lxc_container:
+        type: dict
+        required: true
+        description: This container's entry from `containers` (set by lxc_inventory.yml).
+      lxc_pve_host:
+        type: str
+        required: true
+        description: Inventory name of the Proxmox host (backup hooks are written there).
+      data_root:
+        type: str
+        required: true
+        description: Main data mount on the host.
+      compose_app_catalog:
+        type: str
+        description: Directory holding the app catalog.
+      compose_app_root:
+        type: str
+        description: Parent of each app's compose project dir inside the container.
+      compose_app_hooks_dir:
+        type: str
+        description: Backup hooks dir on the host (pve_backup_hooks_dir).
+      compose_app_dumps_root:
+        type: str
+        description: Host dir for dumps written by hooks.
+      compose_app_drive_forbidden:
+        type: list
+        elements: str
+        description: Host paths an app's drives may never be or contain.
+      compose_app_wait:
+        type: bool
+        description: Wait for services to be running/healthy.
+      compose_app_wait_timeout:
+        type: int
+        description: Seconds to wait.
