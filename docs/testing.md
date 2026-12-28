@@ -26,13 +26,47 @@ Run all of it locally with `make check`.
 Roles that touch disks are tested on a throwaway Proxmox VE VM, never on the
 real host. The test VM is the **only** place where arrays are created, by hand.
 
-1. On any hypervisor (the real PVE host, or libvirt on a laptop), create a VM
-   with 4 GB RAM, nested virtualization on, one 32 GB OS disk and **two extra
-   8 GB disks**. Install PVE 9 into it with the automated installer
-   (docs/bootstrap.md), using the OS disk's serial in the filter.
+1. Create the VM. On a Linux machine with KVM, `scripts/test-vm.sh` does it
+   with plain QEMU, as files under `~/.local/share/homeserver/test-vm` (no
+   root, no host disk touched). It makes a 64 GB OS disk (serial
+   `PVETEST-OS`) and two 16 GB data disks, and forwards SSH to
+   `127.0.0.1:2222` and the web UI to `https://127.0.0.1:8006`.
+
+   ```sh
+   scripts/test-vm.sh create
+   ansible-playbook -i inventories/test playbooks/installer.yml
+   installer/build-iso.sh ~/Downloads/proxmox-ve_9.x.iso installer/out/pve/answer.toml
+   scripts/test-vm.sh install ~/Downloads/proxmox-ve_9.x-auto.iso   # window closes when done
+   scripts/test-vm.sh start
+   scripts/test-vm.sh ssh true            # first login, checks the key works
+   scripts/test-vm.sh stop && scripts/test-vm.sh snapshot fresh && scripts/test-vm.sh start
+   ```
+
+   `scripts/test-vm.sh revert fresh` (with the VM stopped) returns to the
+   clean install at any point. Anywhere else (the real PVE host, libvirt),
+   create the same VM by hand: 4+ GB RAM, one OS disk, two extra disks.
+
+   A test inventory lives in `inventories/test/` (git-ignored, like every
+   inventory but the example). Start from a copy of `inventories/example/`
+   and change:
+
+   ```yaml
+   # hosts.yml
+   pve:
+     ansible_host: 127.0.0.1
+     ansible_port: 2222
+   # host_vars/pve.yml
+   installer_disk_filter: {ID_SERIAL_SHORT: PVETEST-OS}
+   installer_network_source: from-dhcp     # the VM gets 10.0.2.15
+   # containers: static IPs in 10.0.2.100-250, gateway 10.0.2.2, DNS 10.0.2.3
+   ```
+
+   Use throwaway secrets. Every reinstall gets a new host key: run
+   `ssh-keygen -R '[127.0.0.1]:2222'`, then `scripts/test-vm.sh ssh true`.
 2. Inside the test VM, build a fake data array by hand:
 
    ```sh
+   # scripts/test-vm.sh ssh, then:
    mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc
    mkfs.ext4 /dev/md0
    blkid /dev/md0          # put this UUID in the test inventory's storage_mounts
