@@ -17,7 +17,9 @@ argument_specs:
         description: >-
           Repositories by profile name (e.g. local, offsite). Each has `repository`,
           `password` (from SOPS), optional `options` (opendal settings incl. credentials)
-          and optional `sources` overriding rustic_sources.
+          and optional `sources` overriding rustic_sources. A hot/cold repository also has
+          `repo_hot`, `options_hot` and `options_cold` (`repository` is the cold part).
+          `cleanup: false` keeps every snapshot (no forget/prune), e.g. for archive storage.
       rustic_sources:
         type: list
         elements: str

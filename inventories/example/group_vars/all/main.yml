@@ -71,6 +71,17 @@ rustic_repos:
       region: auto
       access_key_id: "{{ rustic_s3_access_key_id }}"
       secret_access_key: "{{ rustic_s3_secret_access_key }}"
+  # Hot/cold: all data in archive storage, metadata also in a small standard
+  # bucket. Both buckets are needed. Archive storage bills a minimum time per
+  # file and cannot be read directly, so turn cleanup off.
+  # offsite:
+  #   repository: opendal:s3 # the cold part
+  #   repo_hot: opendal:s3
+  #   password: "{{ rustic_password }}"
+  #   cleanup: false # never forget or prune
+  #   options: {root: /, region: us-east-1, ...} # shared by both buckets
+  #   options_hot: {bucket: example-hot}
+  #   options_cold: {bucket: example-cold, default_storage_class: DEEP_ARCHIVE}
 vzdump_enabled: false # bind mounts are never in vzdump; rootfs is rebuildable
 vzdump_storage: backups # see pve_storage_dirs
 vzdump_schedule: "sun 02:00"

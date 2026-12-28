@@ -1,6 +1,7 @@
 ---
 # Renders the pve_backup templates from the example inventory on the
-# controller and checks them: TOML parses, shell scripts pass `bash -n`.
+# controller and checks them: TOML parses, shell scripts pass `bash -n`, and a
+# run against a fake rustic never cleans up a `cleanup: false` repository.
 #   ansible-playbook -i inventories/example tests/render-backup.yml
 - name: Render backup templates
   hosts: pve
@@ -11,9 +12,24 @@
     rustic_s3_secret_access_key: example-secret
     render_dir: "{{ lookup('env', 'RENDER_DIR') | default('/tmp/homeserver-render', true) }}"
     pve_backup_role: "{{ playbook_dir }}/../roles/pve_backup"
+    test_repos:
+      test-plain: { repository: /example/plain, password: x }
+      test-cold:
+        repository: opendal:s3
+        repo_hot: opendal:s3
+        password: x
+        cleanup: false
+        options: { root: / }
+        options_hot: { bucket: hot }
+        options_cold: { bucket: cold, default_storage_class: DEEP_ARCHIVE }
   tasks:
     - name: Load role defaults
       ansible.builtin.include_vars: "{{ pve_backup_role }}/defaults/main.yml"
+
+    - name: Add test repositories and use a fake rustic
+      ansible.builtin.set_fact:
+        rustic_repos: "{{ rustic_repos | combine(test_repos) }}"
+        pve_backup_rustic_bin: "{{ render_dir }}/fake-rustic"
 
     - name: Create the output dir
       ansible.builtin.file:
@@ -53,3 +69,50 @@
       loop: [homelab-backup, 10-pve-config]
       changed_when: false
       delegate_to: localhost
+
+    - name: Check the hot/cold profile
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import sys, tomllib
+            cold, plain = (tomllib.load(open(f"{sys.argv[1]}/test-{n}.toml", "rb")) for n in ("cold", "plain"))
+            repo = cold["repository"]
+            assert repo["repo-hot"] == "opendal:s3"
+            assert repo["options"] == {"root": "/"}
+            assert repo["options-hot"] == {"bucket": "hot"}
+            assert repo["options-cold"] == {"bucket": "cold", "default_storage_class": "DEEP_ARCHIVE"}
+            assert "forget" not in cold
+            assert plain["forget"]["prune"] is True and "repo-hot" not in plain["repository"]
+          - "{{ render_dir }}"
+      changed_when: false
+      delegate_to: localhost
+
+    - name: Create fake commands
+      ansible.builtin.copy:
+        dest: "{{ render_dir }}/{{ item }}"
+        content: |
+          #!/bin/sh
+          echo "{{ item }} $*"
+        mode: "0700"
+      loop: [fake-rustic, run-parts]
+      delegate_to: localhost
+
+    - name: Run the backup script with the fake commands
+      ansible.builtin.command:
+        argv: [bash, "{{ render_dir }}/homelab-backup", backup]
+      environment:
+        PATH: "{{ render_dir }}:{{ lookup('env', 'PATH') }}"
+      register: backup_run
+      changed_when: false
+      delegate_to: localhost
+
+    - name: Check that every repository is backed up and only some are cleaned up
+      ansible.builtin.assert:
+        that:
+          - "'fake-rustic -P test-cold backup' in backup_run.stdout_lines"
+          - "'fake-rustic -P test-cold forget' not in backup_run.stdout_lines"
+          - "'fake-rustic -P test-plain backup' in backup_run.stdout_lines"
+          - "'fake-rustic -P test-plain forget' in backup_run.stdout_lines"
+        quiet: true

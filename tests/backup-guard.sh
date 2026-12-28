@@ -31,4 +31,9 @@ if pb -e '{"rustic_repos":{"local":{"repository":"/srv/data/backups/rustic"}}}';
 else
   echo "ok: refused a repo without a password"
 fi
+if pb -e '{"rustic_repos":{"offsite":{"repository":"opendal:s3","password":"x","options_cold":{"bucket":"c"}}}}'; then
+  echo "FAIL: accepted cold options without repo_hot"; fail=1
+else
+  echo "ok: refused cold options without repo_hot"
+fi
 exit "$fail"

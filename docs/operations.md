@@ -128,6 +128,10 @@ ssh root@<host> journalctl -u homelab-backup --since yesterday
 ssh root@<host> rustic -P local snapshots
 ```
 
+A repository with `cleanup: false` keeps every snapshot: the nightly job never
+runs `forget` or `prune` on it. Use it for archive storage (S3 Glacier), which
+bills a minimum time per file and cannot be read directly.
+
 A failed backup or check only shows up in the journal and in the unit's
 failed state. Watch for it, or add `OnFailure=` to the units yourself. A
 restore is documented in [restore.md](restore.md).

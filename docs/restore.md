@@ -40,6 +40,10 @@ ansible-playbook -i <inv> playbooks/restore.yml \
   -e restore_target=/srv/data/restore/appdata
 ```
 
+A hot/cold repository in S3 Glacier lists snapshots right away, but its data
+must first be restored to readable storage in AWS (hours, and it costs money).
+Prefer the local repository or the intact arrays.
+
 Then inspect and move it into place. Use `restore_repo=offsite` if the local
 repo is gone too. rustic restores numeric owners, so the shifted UIDs of
 unprivileged containers (100000 + uid) survive.

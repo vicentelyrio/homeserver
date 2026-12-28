@@ -8,11 +8,24 @@
     fail_msg: rustic_repos and rustic_sources must be set, and every repository needs a password.
     quiet: true
 
+# Without repo_hot these would be ignored, and rustic would write a plain
+# repository into cold storage that it cannot read back.
+- name: Check hot/cold repositories
+  ansible.builtin.assert:
+    that: >-
+      rustic_repos[item].repo_hot | default('') | length > 0
+      or (rustic_repos[item].options_hot is not defined and rustic_repos[item].options_cold is not defined)
+    fail_msg: "{{ item }}: options_hot/options_cold need repo_hot."
+    quiet: true
+  loop: "{{ rustic_repos.keys() | list }}" # names only: values hold credentials
+
 # A local repository inside a backed-up path would back up into itself.
 - name: Find local repositories inside a backup source
   vars:
     pve_backup_repo_paths: >-
-      {{ rustic_repos | dict2items | map(attribute='value.repository')
+      {{ ((rustic_repos | dict2items | map(attribute='value.repository') | list)
+          + (rustic_repos | dict2items | map(attribute='value')
+             | selectattr('repo_hot', 'defined') | map(attribute='repo_hot') | list))
          | select('match', '^/') | map('regex_replace', '/*$', '/') | list }}
     pve_backup_source_paths: >-
       {{ (rustic_sources + (rustic_repos | dict2items | map(attribute='value')

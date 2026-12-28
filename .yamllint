@@ -3,6 +3,9 @@ extends: default
 ignore: |
   .venv/
   .ansible/
+  .sops.yaml
+  inventories/*
+  !inventories/example/
 rules:
   line-length:
     max: 160

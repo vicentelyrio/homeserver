@@ -4,14 +4,19 @@
 
 [repository]
 repository = {{ repo.repository | to_json }}
+{% if repo.repo_hot | default('') %}
+repo-hot = {{ repo.repo_hot | to_json }}
+{% endif %}
 password-file = {{ (pve_backup_config_dir ~ '/' ~ item.key ~ '.pass') | to_json }}
-{% if repo.options | default({}) %}
+{% for section, options in [('options', repo.options | default({})),
+                            ('options-hot', repo.options_hot | default({})),
+                            ('options-cold', repo.options_cold | default({}))] if options %}
 
-[repository.options]
-{% for key, value in repo.options.items() %}
+[repository.{{ section }}]
+{% for key, value in options.items() %}
 {{ key }} = {{ value | string | to_json }}
 {% endfor %}
-{% endif %}
+{% endfor %}
 
 [backup]
 exclude-if-present = {{ pve_backup_exclude_if_present | to_json }}
@@ -21,9 +26,11 @@ globs = {{ rustic_excludes | default([]) | map('regex_replace', '^/*', '!**/') |
 
 [[backup.snapshots]]
 sources = {{ repo.sources | default(rustic_sources) | to_json }}
+{% if repo.cleanup | default(true) | bool %}
 
 [forget]
 keep-daily = {{ rustic_keep_daily }}
 keep-weekly = {{ rustic_keep_weekly }}
 keep-monthly = {{ rustic_keep_monthly }}
 prune = true
+{% endif %}

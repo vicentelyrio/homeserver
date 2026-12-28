@@ -88,8 +88,9 @@ SOPS keys and secrets never live on the host.
     values literally), via a filter that also handles embedded `'`. This
     replaces `$` → `$$` escaping. A test covers Argon2-style hashes.
 11. **Backups:** rustic is the real backup, to two independent repos named
-    `local` (on the RAID) and `offsite` (S3). Not "hot/cold": in rustic that
-    means a split cold-storage repo. Sources: `appdata`, user files, DB dumps,
+    `local` (on the RAID) and `offsite` (S3). A repo can be rustic "hot/cold"
+    (`repo_hot`: data in archive storage, metadata also in a standard bucket),
+    with `cleanup: false` so nothing is forgotten or pruned there. Sources: `appdata`, user files, DB dumps,
     `/etc/pve`, `/etc/network/interfaces`, a `sqlite3 .backup` of `config.db`.
     The rustic config is not a source: the private inventory is its backup.
     Repos are never initialised automatically, and a local repo inside a

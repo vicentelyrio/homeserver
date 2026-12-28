@@ -7,7 +7,7 @@ set -euo pipefail
 
 iso="$(realpath "$1")"
 answer="$(realpath "$2")"
-out="$(realpath -m "${3:-${iso%.iso}-auto.iso}")"
+out="${3:-${iso%.iso}-auto.iso}"
 engine="${CONTAINER_ENGINE:-$(command -v docker || command -v podman)}"
 
 work="$(mktemp -d)"
