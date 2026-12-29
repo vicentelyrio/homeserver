@@ -8,6 +8,13 @@
     fail_msg: rustic_repos and rustic_sources must be set, and every repository needs a password.
     quiet: true
 
+# Here, because the task that writes the command hides its errors (no_log).
+- name: Check the alert command
+  ansible.builtin.assert:
+    that: "'CHANGE-ME' not in pve_backup_notify_command"
+    fail_msg: pve_backup_notify_command still uses a CHANGE-ME value.
+    quiet: true
+
 # Without repo_hot these would be ignored, and rustic would write a plain
 # repository into cold storage that it cannot read back.
 - name: Check hot/cold repositories

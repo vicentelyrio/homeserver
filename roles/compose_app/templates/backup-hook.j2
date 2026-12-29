@@ -2,9 +2,16 @@
 # {{ ansible_managed }}
 # {{ compose_app_phase }}-backup hook for {{ compose_app_name }} in container {{ lxc_container.vmid }} ({{ lxc_container.hostname }}).
 set -euo pipefail
+# No terminal on stdin: `pct exec` would use one and alter binary output.
+exec </dev/null
 {% for hook in compose_app_hooks %}
 
-{% if hook.stdout is defined %}
+{% if hook.sqlite is defined %}
+out={{ (compose_app_dumps_root ~ '/' ~ compose_app_name ~ '/' ~ hook.stdout) | quote }}
+# Stored uncompressed, so rustic deduplicates it between nights.
+pct exec {{ lxc_container.vmid }} -- timeout 1800 python3 -c {{ lookup('ansible.builtin.file', compose_app_sqlite_dump) | quote }} {{ hook.sqlite | quote }} | gunzip > "$out.tmp"
+mv "$out.tmp" "$out"
+{% elif hook.stdout is defined %}
 out={{ (compose_app_dumps_root ~ '/' ~ compose_app_name ~ '/' ~ hook.stdout) | quote }}
 pct exec {{ lxc_container.vmid }} -- sh -c {{ hook.run | quote }}{% if hook.stdout.endswith('.gz') %} | gzip{% endif %} > "$out.tmp"
 mv "$out.tmp" "$out"

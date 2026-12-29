@@ -30,3 +30,8 @@ env:
   VAULT_OWNER_PASSWORD_HASH: "{{ attic_owner_password_hash }}"
 files:
   - { src: config.toml.j2, dest: config.toml }
+# Consistent copy of the live database, taken before each backup. Restore: docs/restore.md.
+backup:
+  pre:
+    - sqlite: /opt/attic/data/attic.db
+      stdout: attic.db

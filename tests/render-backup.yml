@@ -13,11 +13,14 @@
     render_dir: "{{ lookup('env', 'RENDER_DIR') | default('/tmp/homeserver-render', true) }}"
     pve_backup_role: "{{ playbook_dir }}/../roles/pve_backup"
     test_repos:
-      test-plain: { repository: /example/plain, password: x }
+      test-plain: { repository: /example/plain, password: x, sources: ["{{ render_dir }}"] }
+      test-partial: { repository: /example/partial, password: x, sources: ["{{ render_dir }}", "{{ render_dir }}/not there"] }
+      test-empty: { repository: /example/empty, password: x, sources: [/nonexistent] }
       test-cold:
         repository: opendal:s3
         repo_hot: opendal:s3
         password: x
+        sources: ["{{ render_dir }}"]
         cleanup: false
         options: { root: / }
         options_hot: { bucket: hot }
@@ -30,6 +33,7 @@
       ansible.builtin.set_fact:
         rustic_repos: "{{ rustic_repos | combine(test_repos) }}"
         pve_backup_rustic_bin: "{{ render_dir }}/fake-rustic"
+        pve_backup_notify_file: "{{ render_dir }}/backup-notify"
 
     - name: Create the output dir
       ansible.builtin.file:
@@ -53,7 +57,7 @@
         src: "{{ pve_backup_role }}/templates/{{ item }}.j2"
         dest: "{{ render_dir }}/{{ item }}"
         mode: "0700"
-      loop: [homelab-backup, 10-pve-config]
+      loop: [homelab-backup, homelab-backup-alert, 10-pve-config]
       delegate_to: localhost
 
     - name: Parse profiles as TOML
@@ -66,7 +70,7 @@
     - name: Syntax-check scripts
       ansible.builtin.command:
         argv: [bash, -n, "{{ render_dir }}/{{ item }}"]
-      loop: [homelab-backup, 10-pve-config]
+      loop: [homelab-backup, homelab-backup-alert, 10-pve-config]
       changed_when: false
       delegate_to: localhost
 
@@ -99,6 +103,25 @@
       loop: [fake-rustic, run-parts]
       delegate_to: localhost
 
+    - name: Create a fake journal and alert command
+      ansible.builtin.copy:
+        dest: "{{ render_dir }}/{{ item.name }}"
+        content: "{{ item.text }}"
+        mode: "0700"
+      loop:
+        - name: journalctl
+          text: |
+            #!/bin/sh
+            [ "$4" = "_SYSTEMD_INVOCATION_ID=run1" ] || exit 1
+            echo "[homelab-backup] backup to local FAILED"
+            echo "https://bucket.example/raw-rustic-output"
+        - name: backup-notify
+          text: |
+            { echo "title=$ALERT_TITLE"; cat; }
+      loop_control:
+        label: "{{ item.name }}"
+      delegate_to: localhost
+
     - name: Run the backup script with the fake commands
       ansible.builtin.command:
         argv: [bash, "{{ render_dir }}/homelab-backup", backup]
@@ -106,6 +129,7 @@
         PATH: "{{ render_dir }}:{{ lookup('env', 'PATH') }}"
       register: backup_run
       changed_when: false
+      failed_when: backup_run.rc != 1 # missing sources must fail the unit, or nobody is told
       delegate_to: localhost
 
     - name: Check that every repository is backed up and only some are cleaned up
@@ -116,3 +140,34 @@
           - "'fake-rustic -P test-plain backup' in backup_run.stdout_lines"
           - "'fake-rustic -P test-plain forget' in backup_run.stdout_lines"
         quiet: true
+
+    - name: Check that a missing source is reported and the rest is backed up
+      ansible.builtin.assert:
+        that:
+          - "('fake-rustic -P test-partial backup ' ~ render_dir) in backup_run.stdout_lines"
+          - "('[homelab-backup] MISSING, left out of test-partial: ' ~ render_dir ~ '/not there') in backup_run.stdout_lines"
+          - backup_run.stdout is not search('fake-rustic -P test-empty')
+          - "'[homelab-backup] backup to test-empty FAILED: no source exists' in backup_run.stdout_lines"
+        quiet: true
+
+    - name: Run the alert script with a fake journal
+      ansible.builtin.command:
+        argv: [bash, "{{ render_dir }}/homelab-backup-alert", homelab-backup.service]
+      environment:
+        PATH: "{{ render_dir }}:{{ lookup('env', 'PATH') }}"
+        MONITOR_INVOCATION_ID: run1
+      register: backup_alert
+      changed_when: false
+      delegate_to: localhost
+
+    - name: Check the alert and that both units send one
+      ansible.builtin.assert:
+        that:
+          - backup_alert.stdout is search('title=homelab-backup.service failed on ')
+          - "'[homelab-backup] backup to local FAILED' in backup_alert.stdout_lines"
+          - backup_alert.stdout is not search('raw-rustic-output')
+          - unit is search('(?m)^OnFailure=homelab-backup-alert@%n.service$')
+        quiet: true
+      vars:
+        unit: "{{ lookup('ansible.builtin.template', pve_backup_role ~ '/templates/' ~ item ~ '.service.j2') }}"
+      loop: [homelab-backup, homelab-backup-check]

@@ -1,6 +1,7 @@
 #!/bin/bash
 # {{ ansible_managed }}
 # Nightly backup: pre hooks → rustic backup + forget/prune per repo → post hooks.
+# A missing source is left out and reported; the rest is still backed up.
 # Repositories with `cleanup: false` are never forgotten or pruned.
 #   homelab-backup backup   (run by homelab-backup.timer)
 #   homelab-backup check    (run by homelab-backup-check.timer)
@@ -12,6 +13,15 @@ hooks={{ pve_backup_hooks_dir | quote }}
 repos=({% for name in rustic_repos.keys() | sort %}{{ name | quote }} {% endfor %})
 no_cleanup=" {% for name, repo in rustic_repos | dictsort if not (repo.cleanup | default(true) | bool) %}{{ name }} {% endfor %}"
 rc=0
+
+# Sets `sources` for a repository.
+sources_of() {
+  case "$1" in
+{% for name, repo in rustic_repos | dictsort %}
+    {{ name | quote }}) sources=({{ repo.sources | default(rustic_sources) | map('quote') | join(' ') }}) ;;
+{% endfor %}
+  esac
+}
 
 log() { echo "[homelab-backup] $*"; }
 hooks_run() {
@@ -28,7 +38,25 @@ case "${1:-backup}" in
     hooks_run pre.d
     for repo in "${repos[@]}"; do
       log "backup → $repo"
-      "$rustic" -P "$repo" backup || { log "backup to $repo FAILED"; rc=1; continue; }
+      sources_of "$repo"
+      present=()
+      args=() # empty: rustic uses the profile's list
+      missing=0
+      for src in "${sources[@]}"; do
+        if [ -e "$src" ]; then present+=("$src"); else
+          log "MISSING, left out of $repo: $src"
+          missing=1
+          rc=1
+        fi
+      done
+      if [ -z "${present[*]-}" ]; then
+        log "backup to $repo FAILED: no source exists"
+        continue
+      fi
+      # rustic refuses the whole snapshot if one source is missing. Paths given
+      # here replace the profile's list; its excludes still apply.
+      if [ "$missing" -eq 1 ]; then args=("${present[@]}"); fi
+      "$rustic" -P "$repo" backup ${args[@]+"${args[@]}"} || { log "backup to $repo FAILED"; rc=1; continue; }
       if [[ "$no_cleanup" == *" $repo "* ]]; then
         log "cleanup is off for $repo: all snapshots kept"
         continue

@@ -284,8 +284,8 @@ owner's input. The order favours getting the owner's server back.
 - **Private inventory values.** IPs, `lan_domain`, `traefik_acme_email`,
   Minecraft whitelist, the uid owning user files (attic `idmap`), and every
   secret in `secrets.sops.yml.example`.
-- **Backup alerts.** Failures only show in the journal. Decide on a channel
-  (mail, ntfy, Healthchecks.io) and add `OnFailure=` to the backup units.
+- **Backup alerts.** Failures mail root by default (`pve_backup_notify_command`).
+  Set up a Proxmox notification target and send a test.
 - **Check on first run:** the rustic exclude form (`!**/<path>`, confirm with
   `rustic -P local backup --dry-run`), `pct set --delete` with a list, Docker
   inside LXC after containerd/runc updates, Tailscale's `/dev/net/tun`.

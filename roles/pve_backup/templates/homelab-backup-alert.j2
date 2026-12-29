@@ -1,0 +1,19 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Started by OnFailure= of the backup units: homelab-backup-alert <unit>
+# Runs the notify command with the report on stdin and the title in $ALERT_TITLE.
+# Only the backup script's own lines are sent, never raw rustic output.
+set -uo pipefail
+unit=${1:?usage: $0 <unit>}
+host=$(uname -n)
+export ALERT_TITLE="$unit failed on $host"
+# systemd says which run failed; without it (manual test) take the last lines.
+if [ -n "${MONITOR_INVOCATION_ID:-}" ]; then
+  lines=$(journalctl --no-pager -o cat "_SYSTEMD_INVOCATION_ID=$MONITOR_INVOCATION_ID")
+else
+  lines=$(journalctl --no-pager -o cat -n 200 -u "$unit")
+fi
+lines=$(grep -E '^(\[homelab-backup\]|run-parts:)' <<<"$lines" | tail -n 40)
+printf '%s\n\n%s\n\nFull log: ssh root@%s journalctl -u %s\n' \
+  "$ALERT_TITLE" "${lines:-(no output: the unit did not start, e.g. the data disk is not mounted)}" "$host" "$unit" |
+  sh {{ pve_backup_notify_file | quote }}

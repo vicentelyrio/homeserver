@@ -81,8 +81,27 @@ Copy the dump into the container first (`pct push <vmid> <file> <dest>`).
 This follows Immich's documented restore; check its backup docs for your
 version before running it.
 
-**Minecraft, attic, Home Assistant, Plex, Traefik**: their state is plain
-files in `appdata/<app>`; restoring the folder is enough.
+**Plex, Home Assistant, attic**: restore `appdata/<app>`, then replace each
+database with its copy from the dumps. The one in `appdata` was copied while the
+app was writing and may be corrupt.
+
+| App | Database, in the container |
+|---|---|
+| Plex | `/opt/plex/data/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db` and `...library.blobs.db` |
+| Home Assistant | `/opt/homeassistant/data/home-assistant_v2.db` |
+| attic | `/opt/attic/data/attic.db` |
+
+```sh
+# in the container, with the copy pushed to /root/attic.db (pct push)
+cd /opt/attic && docker compose stop
+db=/opt/attic/data/attic.db
+rm -f "$db-wal" "$db-shm"       # they belong to the old file and would damage the copy
+cat /root/attic.db > "$db"      # keeps the owner and mode
+docker compose start
+```
+
+**Minecraft, Traefik**: their state is plain files in `appdata/<app>`; restoring
+the folder is enough.
 
 ## Proxmox config
 

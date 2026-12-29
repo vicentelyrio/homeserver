@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Test it: systemctl start homelab-backup-alert@test.service
+[Unit]
+Description=Alert about the failure of %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-backup-alert %i

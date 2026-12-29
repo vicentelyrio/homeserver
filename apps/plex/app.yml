@@ -17,3 +17,10 @@ env:
   TZ: "{{ pve_timezone | default('Etc/UTC') }}"
   # Only used on the first start; tokens from https://plex.tv/claim expire in 4 minutes.
   PLEX_CLAIM: "{{ '' if (plex_claim_token | default('CHANGE-ME')) == 'CHANGE-ME' else plex_claim_token }}"
+# Consistent copies of the live databases, taken before each backup. Restore: docs/restore.md.
+backup:
+  pre:
+    - sqlite: "/opt/plex/data/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db"
+      stdout: com.plexapp.plugins.library.db
+    - sqlite: "/opt/plex/data/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.blobs.db"
+      stdout: com.plexapp.plugins.library.blobs.db

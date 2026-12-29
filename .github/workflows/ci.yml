@@ -43,6 +43,7 @@ jobs:
         run: |
           D="$(mktemp -d)"
           RENDER_DIR="$D" ansible-playbook -i inventories/example tests/render-apps.yml
+          python tests/sqlite-hooks.py "$D"
           tests/compose-config.sh "$D"
       - name: Drift report parser
         run: tests/drift-check-test.sh

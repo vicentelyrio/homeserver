@@ -30,7 +30,7 @@ lxc-test: ## pct config diff logic (unit) + example containers render
 	$(BIN)/ansible-playbook -i $(INV) tests/render-lxc.yml
 
 app-test: ## Render every catalog app; check pins, .env quoting, hooks (+ compose config if Docker)
-	D=$$(mktemp -d) && RENDER_DIR=$$D $(BIN)/ansible-playbook -i $(INV) tests/render-apps.yml && tests/compose-config.sh $$D
+	D=$$(mktemp -d) && RENDER_DIR=$$D $(BIN)/ansible-playbook -i $(INV) tests/render-apps.yml && $(BIN)/python tests/sqlite-hooks.py $$D && tests/compose-config.sh $$D
 
 drift-test: ## Drift report parser classifies clean / drift / failed runs
 	tests/drift-check-test.sh

@@ -38,6 +38,15 @@
     label: "{{ item.key }}"
   no_log: true
 
+- name: Write the alert command
+  ansible.builtin.copy:
+    dest: "{{ pve_backup_notify_file }}"
+    content: "{{ pve_backup_notify_command }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true # may hold a token or a private URL
+
 - name: Install the backup script and built-in hooks
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -47,6 +56,7 @@
     mode: "0755"
   loop:
     - { src: homelab-backup.j2, dest: /usr/local/sbin/homelab-backup }
+    - { src: homelab-backup-alert.j2, dest: /usr/local/sbin/homelab-backup-alert }
     - { src: 10-pve-config.j2, dest: "{{ pve_backup_hooks_dir }}/pre.d/10-pve-config" }
   loop_control:
     label: "{{ item.dest }}"
@@ -63,19 +73,31 @@
     - homelab-backup.timer
     - homelab-backup-check.service
     - homelab-backup-check.timer
+    - homelab-backup-alert@.service
   notify: Reload systemd
 
 - name: Apply unit changes before enabling timers
   ansible.builtin.meta: flush_handlers
 
-- name: Enable the backup timers
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    enabled: true
-    state: started
+- name: Check which backup timers are installed
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item }}"
   loop:
     - homelab-backup.timer
     - homelab-backup-check.timer
+  register: pve_backup_timers
+
+# On a first `--check` the unit files were not really written, and the systemd
+# module fails on missing units. A real run never skips this.
+- name: Enable the backup timers
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    enabled: true
+    state: started
+  loop: "{{ pve_backup_timers.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not ansible_check_mode or item.stat.exists
 
 # Repositories are never initialised automatically: pointing a profile at the
 # wrong path must not create a fresh, empty repo next to the real one.

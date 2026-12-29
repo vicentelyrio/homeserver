@@ -19,3 +19,8 @@ files:
   - { src: empty-list.yaml.j2, dest: automations.yaml, base: data, force: false }
   - { src: empty-list.yaml.j2, dest: scenes.yaml, base: data, force: false }
   - { src: empty-map.yaml.j2, dest: scripts.yaml, base: data, force: false }
+# Consistent copy of the live database, taken before each backup. Restore: docs/restore.md.
+backup:
+  pre:
+    - sqlite: /opt/homeassistant/data/home-assistant_v2.db
+      stdout: home-assistant_v2.db

@@ -17,7 +17,10 @@
   `$` and `'` from `.env` back unchanged
 - `tests/backup-guard.sh` + `tests/render-backup.yml`: rustic profiles render as
   valid TOML, scripts pass `bash -n`, and a local repository inside a backup
-  source (or one without a password) is refused
+  source (or one without a password) is refused; a missing source is reported and
+  the rest backed up; both units send an alert that holds no raw rustic output
+- `tests/sqlite-hooks.py`: the Plex, Home Assistant and attic hooks save a
+  consistent copy of a database that is being written to
 - `tests/role-guards.sh`: an sshd change is validated, then reloaded; `--check`
   works on a fresh host but still reports a missing data disk; `-v` prints no
   secrets; running containers join the inventory with the host's SSH port and key
@@ -87,6 +90,9 @@ real host. The test VM is the **only** place where arrays are created, by hand.
    | `umount /srv/data; mdadm --stop /dev/md0`, then `storage.yml` | assembles md0 (never creates), mounts it |
    | wrong UUID in `storage_mounts` | fails **before** touching fstab |
    | `backup.yml`, `rustic -P local init`, `systemctl start homelab-backup` | snapshot created; `rustic -P local snapshots` lists it |
+   | a missing folder in `rustic_sources`, then a backup | snapshot of the rest; alert received |
+   | `systemctl start homelab-backup-alert@test.service` | alert received |
+   | after `apps.yml` and a backup | Plex, Home Assistant and attic databases in the dumps folder |
    | `restore.yml` into an empty dir | files restored with numeric owners intact |
    | `restore.yml` into a non-empty dir | refused |
    | `containers.yml` with two containers | both created, started, Docker running (`docker info`: overlayfs) |

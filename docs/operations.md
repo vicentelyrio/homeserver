@@ -132,6 +132,35 @@ A repository with `cleanup: false` keeps every snapshot: the nightly job never
 runs `forget` or `prune` on it. Use it for archive storage (S3 Glacier), which
 bills a minimum time per file and cannot be read directly.
 
-A failed backup or check only shows up in the journal and in the unit's
-failed state. Watch for it, or add `OnFailure=` to the units yourself. A
-restore is documented in [restore.md](restore.md).
+A folder in `rustic_sources` that does not exist is left out: the rest is
+backed up, and the run still counts as failed so that you hear about it.
+
+### Alerts
+
+When a backup or check fails, `homelab-backup-alert` sends the script's own
+messages. By default it mails root, which Proxmox passes to its notification
+system: add a target (SMTP, Gotify, a webhook such as ntfy) and a matcher under
+Datacenter > Notifications. To skip Proxmox, set `pve_backup_notify_command` in the
+inventory; it gets the report on stdin and the title in `$ALERT_TITLE`:
+
+```yaml
+pve_backup_notify_command: >-
+  curl -fsS -H "Title: $ALERT_TITLE" --data-binary @- "{{ backup_ntfy_url }}"   # URL from SOPS
+```
+
+Always send a test, and check that it reaches your phone:
+
+```sh
+ssh root@<host> systemctl start homelab-backup-alert@test.service
+```
+
+A server that is off or offline cannot send alerts.
+
+### App databases
+
+Before each backup, hooks save consistent copies of the Immich, Plex, Home
+Assistant and attic databases in the dumps folder (`compose_app_dumps_root`). If
+a hook fails, the last good copy stays and an alert is sent. This also happens
+until an app has created its database on its first start.
+
+A restore is documented in [restore.md](restore.md).

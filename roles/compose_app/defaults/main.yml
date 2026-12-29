@@ -4,6 +4,8 @@ compose_app_catalog: "{{ role_path }}/../../apps"
 # Compose projects live in the container rootfs (rebuildable); data lives in
 # the bind-mounted data_dir of each app.
 compose_app_root: /opt
+# Script behind `sqlite:` backup hooks.
+compose_app_sqlite_dump: "{{ role_path }}/files/sqlite-dump.py"
 # Must match pve_backup_hooks_dir.
 compose_app_hooks_dir: /etc/homelab/backup-hooks
 # Hooks with `stdout` write here on the host (a rustic source).

@@ -40,6 +40,9 @@ rustic_version: "0.12.0"
 # SHA-256 of rustic-v<version>-x86_64-unknown-linux-musl.tar.gz (the release's .sha256 file).
 rustic_sha256: c7dc0772bb6e81f9acdcd7c2642c076c99455b20e3a57b2dfc1b7caee0035184
 rustic_schedule: "*-*-* 03:00:00" # systemd OnCalendar
+# Alert when a backup or check fails. Default: mail to root, which Proxmox passes
+# to its notification system. Report on stdin, title in $ALERT_TITLE:
+# pve_backup_notify_command: curl -fsS -H "Title: $ALERT_TITLE" --data-binary @- "{{ backup_ntfy_url }}"
 rustic_keep_daily: 7
 rustic_keep_weekly: 4
 rustic_keep_monthly: 12

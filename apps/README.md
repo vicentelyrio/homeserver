@@ -27,4 +27,6 @@ Keys in `app.yml`:
 - `required`: `{name, value, match}` checks, e.g. secrets set and well-formed.
 - `backup.pre` / `backup.post`: commands run inside the container (`pct exec`)
   around the nightly rustic backup. With `stdout: <file>[.gz]` the output is
-  saved to `<data_root>/backups/dumps/<app>/<file>` on the host.
+  saved to `<compose_app_dumps_root>/<app>/<file>` on the host. For a live SQLite
+  database use `sqlite: <path>` with `stdout: <file>` instead of `run`: it saves a
+  consistent copy while the app keeps running.

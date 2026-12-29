@@ -4,6 +4,7 @@ Description=Homelab backup (rustic)
 Wants=network-online.target
 After=network-online.target
 RequiresMountsFor={{ data_root }}
+OnFailure=homelab-backup-alert@%n.service
 
 [Service]
 Type=oneshot

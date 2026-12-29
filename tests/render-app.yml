@@ -26,7 +26,8 @@
   vars:
     compose_app_phase: "{{ item }}"
     compose_app_hooks: "{{ (compose_app_cfg.backup | default({}))[item] | default([]) }}"
-    compose_app_dumps_root: /srv/data/backups/dumps
+    compose_app_dumps_root: "{{ render_dir }}/dumps"
+    compose_app_sqlite_dump: "{{ playbook_dir }}/../roles/compose_app/files/sqlite-dump.py"
   ansible.builtin.template:
     src: "{{ playbook_dir }}/../roles/compose_app/templates/backup-hook.j2"
     dest: "{{ render_dir }}/{{ compose_app_name }}/hook-{{ item }}.sh"

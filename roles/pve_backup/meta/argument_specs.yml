@@ -45,6 +45,11 @@ argument_specs:
         type: int
         required: true
         description: Monthly snapshots to keep.
+      pve_backup_notify_command:
+        type: str
+        description: >-
+          Shell command run when a backup or check fails (report on stdin, title in
+          $ALERT_TITLE). Default: mail to root, forwarded by Proxmox's notifications.
       vzdump_enabled:
         type: bool
         description: Create a vzdump job for all guests (rootfs only; bind mounts are never included).

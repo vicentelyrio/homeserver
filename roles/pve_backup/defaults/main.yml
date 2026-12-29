@@ -4,5 +4,11 @@ pve_backup_config_dir: /etc/rustic
 pve_backup_hooks_dir: /etc/homelab/backup-hooks
 # Staging area for the built-in PVE config dump (a rustic source).
 pve_backup_pve_dump_dir: /var/backups/homelab/pve
+# Shell command that sends an alert when a backup or check fails: report on
+# stdin, title in $ALERT_TITLE. Mail to root goes through Proxmox's notification
+# system (Datacenter > Notifications). May hold a secret URL.
+pve_backup_notify_command: >-
+  { printf 'Subject: %s\n\n' "$ALERT_TITLE"; cat; } | /usr/sbin/sendmail root
+pve_backup_notify_file: /etc/homelab/backup-notify
 pve_backup_check_schedule: "Sun *-*-* 05:00:00"
 pve_backup_exclude_if_present: [".nobackup", "CACHEDIR.TAG"]

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Regressions a syntax check cannot see. Nothing contacts a server or changes
-# this machine: roles run with --check on a copy where the apt and systemd
-# modules are fakes, and the Proxmox commands are stubs.
+# this machine: roles run with --check on a copy where the apt module is a fake,
+# and systemctl and the Proxmox commands are stubs. The systemd module is the
+# real one: it fails on units that do not exist, also with --check.
 #   tests/role-guards.sh [repo dir]
 set -euo pipefail
 repo="$(cd "${1:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd)"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
-mkdir -p "$out/library" "$out/bin"
+mkdir -p "$out/library" "$out/bin" "$out/units"
 cp -R "$repo"/{roles,playbooks,filter_plugins,apps,inventories,tests} "$out/"
 rm -rf "$out/inventories/home" # private; only the example is used
 cat >"$out/library/fake_apt.py" <<'PY'
@@ -18,17 +19,8 @@ import os
 m = AnsibleModule({"name": {"type": "raw"}, "state": {}}, supports_check_mode=True)
 m.exit_json(changed=os.path.exists(os.environ["FAKE_DIR"] + "/fresh"))
 PY
-cat >"$out/library/fake_systemd.py" <<'PY'
-#!/usr/bin/python
-from ansible.module_utils.basic import AnsibleModule
-import os
-m = AnsibleModule({"name": {}, "state": {}, "enabled": {"type": "bool"}, "daemon_reload": {"type": "bool"}}, supports_check_mode=True)
-with open(os.environ["FAKE_DIR"] + "/systemd.log", "a") as f:
-    f.write("%s %s\n" % (m.params["name"], m.params["state"]))
-m.exit_json(changed=True)
-PY
 find "$out/roles" -name '*.yml' -exec perl -pi -e \
-  "s/ansible\\.builtin\\.apt:/fake_apt:/; s/ansible\\.builtin\\.systemd_service:/fake_systemd:/; s#/usr/sbin/sshd#$out/bin/sshd#; s#/proc/mdstat#$out/mdstat#" {} +
+  "s/ansible\\.builtin\\.apt:/fake_apt:/; s#/etc/systemd/system#$out/units#; s#/usr/sbin/sshd#$out/bin/sshd#; s#/proc/mdstat#$out/mdstat#" {} +
 
 stub() { printf '#!/bin/sh\n%s\n' "$2" >"$out/bin/$1"; chmod +x "$out/bin/$1"; }
 stub pvesh 'echo "[]"'
@@ -36,6 +28,21 @@ stub pveam 'echo'
 stub pct 'echo "VMID Status Lock Name"; echo "100 running  up"; echo "101 stopped  down"'
 stub rustic 'echo "rustic 0.12.0"'
 echo 'Personalities : ' >"$out/mdstat"
+# ssh runs; any other unit exists only as a file in $out/units, disabled and
+# stopped. Like the real one, `show` exits 0 for a missing unit.
+cat >"$out/bin/systemctl" <<'SH'
+#!/bin/sh
+known() { [ "$1" = ssh ] || [ -e "$FAKE_DIR/units/$1" ]; }
+case "$1" in
+  show)
+    if ! known "$2"; then printf 'LoadState=not-found\nActiveState=inactive\n'
+    elif [ "$2" = ssh ]; then printf 'LoadState=loaded\nActiveState=active\n'
+    else printf 'LoadState=loaded\nActiveState=inactive\n'; fi ;;
+  is-enabled) known "$2" && echo disabled; exit 1 ;;
+  *) echo "$*" >>"$FAKE_DIR/systemctl.log" ;;
+esac
+SH
+chmod +x "$out/bin/systemctl"
 stub findmnt 'exit 1'
 stub mountpoint 'exit 1'
 
@@ -61,12 +68,12 @@ cat >"$out/sshd.yml" <<'PLAY'
   handlers:
     - ansible.builtin.import_tasks: roles/pve_base/handlers/main.yml
 PLAY
-stub sshd 'exit 0'; : >"$out/systemd.log"
+stub sshd 'exit 0'; : >"$out/systemctl.log"
 ansible-playbook -i localhost, "$out/sshd.yml" >"$log" 2>&1 || bad "sshd play failed" "$log"
-if grep -q '^ssh reloaded' "$out/systemd.log"; then ok "sshd is reloaded after a config change"
+if grep -q '^reload ssh$' "$out/systemctl.log"; then ok "sshd is reloaded after a config change"
 else bad "sshd is not reloaded after a config change"; fi
-stub sshd 'exit 1'; : >"$out/systemd.log"
-if ansible-playbook -i localhost, "$out/sshd.yml" >"$log" 2>&1 || [[ -s $out/systemd.log ]]; then
+stub sshd 'exit 1'; : >"$out/systemctl.log"
+if ansible-playbook -i localhost, "$out/sshd.yml" >"$log" 2>&1 || [[ -s $out/systemctl.log ]]; then
   bad "an invalid sshd config was accepted or loaded"
 elif ! grep -q 'HANDLER.*Validate' "$log"; then bad "the sshd check did not run" "$log"
 else ok "an invalid sshd config stops the play before the reload"; fi
@@ -105,6 +112,12 @@ if preview "$out/preview.yml"; then ok "--check works on a fresh host"
 else bad "--check fails on a fresh host" "$log"; fi
 if preview "$out/playbooks/backup.yml" && ! grep -q CANARY "$log"; then ok "-v shows no backup secrets"
 else bad "-v shows backup secrets, or backup.yml failed"; fi
+
+# Installed but disabled timers must still show up as a change (drift check).
+touch "$out/units/homelab-backup.timer" "$out/units/homelab-backup-check.timer"
+if preview "$out/playbooks/backup.yml" && [[ $(grep -cE '^changed: .*item=homelab-backup(-check)?\.timer\)' <(sed -n '/^TASK.*Enable the backup timers/,/^TASK/p' "$log")) -eq 2 ]]; then
+  ok "--check still reports disabled backup timers"
+else bad "--check hid disabled backup timers, or backup.yml failed" "$log"; fi
 
 # With mdadm installed, a missing disk must still be an error (drift check).
 rm "$out/fresh"; stub mdadm 'exit 0'
@@ -156,4 +169,4 @@ wait
 results="$(for g in "${groups[@]}"; do cat "$out/$g.result"; done)"
 echo "$results"
 # Every check must have reported: a group that died early is a failure too.
-[[ $(grep -c '^ok: ' <<<"$results") -eq 8 ]] && ! grep -q '^FAIL: ' <<<"$results"
+[[ $(grep -c '^ok: ' <<<"$results") -eq 9 ]] && ! grep -q '^FAIL: ' <<<"$results"
