@@ -1,13 +1,25 @@
 ---
 # Ansible collections, pinned. Install with: make setup
+# Fetched from their official GitHub repos, so an Ansible Galaxy outage does
+# not break setup or CI.
 collections:
-  - name: community.proxmox
+  - name: https://github.com/ansible-collections/community.proxmox.git
+    type: git
     version: 2.1.0
-  - name: community.sops
+  - name: https://github.com/ansible-collections/community.sops.git
+    type: git
     version: 2.5.1
-  - name: community.docker
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
     version: 5.4.1
-  - name: community.general
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
     version: 14.1.0
-  - name: ansible.posix
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
     version: 2.2.2
+  # Dependency of community.docker and community.general; listed so that it is
+  # not looked up on Galaxy.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 1.1.5
