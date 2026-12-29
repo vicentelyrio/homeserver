@@ -1,10 +1,13 @@
 ---
-- name: Validate and reload sshd
+# Both listen to one topic and run in this order. A failed check stops the
+# play, so a broken config is never loaded.
+- name: Validate the sshd config
   ansible.builtin.command: /usr/sbin/sshd -t
   changed_when: false
-  notify: Reload sshd
+  listen: Validate and reload sshd
 
 - name: Reload sshd
   ansible.builtin.systemd_service:
     name: ssh
     state: reloaded
+  listen: Validate and reload sshd

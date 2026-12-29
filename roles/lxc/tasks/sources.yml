@@ -1,4 +1,6 @@
 ---
+# In a `site.yml --check` on a fresh host the data disks are not mounted yet
+# (pve_storage sets pve_storage_fresh_preview), so every source looks missing.
 - name: Check bind-mount sources
   ansible.builtin.stat:
     path: "{{ item.1.src }}"
@@ -9,7 +11,9 @@
 
 - name: Collect missing sources
   ansible.builtin.set_fact:
-    lxc_sources_missing: "{{ lxc_sources.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+    lxc_sources_missing: >-
+      {{ [] if ansible_check_mode and pve_storage_fresh_preview | default(false)
+         else lxc_sources.results | rejectattr('stat.exists') | map(attribute='item') | list }}
 
 - name: Only create missing sources below data_root
   ansible.builtin.assert:

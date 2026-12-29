@@ -11,6 +11,7 @@
     compose_app_cfg: >-
       {{ compose_app_def | combine(lookup('ansible.builtin.vars', 'app_' ~ compose_app_name, default={}),
          recursive=True) }}
+  no_log: true # holds the app's secrets; -v would print them
 
 - name: Set paths for {{ compose_app_name }}
   ansible.builtin.set_fact:

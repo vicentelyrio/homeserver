@@ -46,6 +46,8 @@ jobs:
           tests/compose-config.sh "$D"
       - name: Drift report parser
         run: tests/drift-check-test.sh
+      - name: Role guards (sshd reload, fresh-host preview, -v secrets, container connection)
+        run: tests/role-guards.sh
 
   gitleaks:
     runs-on: ubuntu-latest

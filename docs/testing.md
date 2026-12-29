@@ -18,6 +18,9 @@
 - `tests/backup-guard.sh` + `tests/render-backup.yml`: rustic profiles render as
   valid TOML, scripts pass `bash -n`, and a local repository inside a backup
   source (or one without a password) is refused
+- `tests/role-guards.sh`: an sshd change is validated, then reloaded; `--check`
+  works on a fresh host but still reports a missing data disk; `-v` prints no
+  secrets; running containers join the inventory with the host's SSH port and key
 
 Run all of it locally with `make check`.
 
@@ -76,6 +79,8 @@ real host. The test VM is the **only** place where arrays are created, by hand.
 
    | Step | Expect |
    |---|---|
+   | `site.yml --check` on the fresh install | finishes; says arrays and mounts are left out |
+   | `host.yml`, then `ssh -o PubkeyAuthentication=no` | password login refused without a reboot; the key still works |
    | `discover.yml` | lists md0 and suggests a `storage_mounts` entry |
    | `storage.yml` | mounts md0; mdadm.conf written; no `--assemble` run (array active) |
    | `storage.yml` again | `changed=0` |

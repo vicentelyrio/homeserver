@@ -68,6 +68,9 @@ sets timezone and locale, enables Debian security updates and hardens SSH.
 `/etc/network/interfaces` is left as the installer wrote it unless
 `pve_network_manage: true`.
 
+Until `storage.yml` has run once, `--check` leaves out arrays, mounts and
+bind-mount sources (it says so): preview again afterwards.
+
 On a first run, go one playbook at a time and check each before moving on:
 
 1. `host.yml`

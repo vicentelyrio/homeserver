@@ -18,6 +18,8 @@
         groups: [lxc_guests]
         ansible_connection: community.proxmox.proxmox_pct_remote
         ansible_host: "{{ ansible_host | default(inventory_hostname) }}"
+        ansible_port: "{{ ansible_port | default(omit) }}"
+        ansible_ssh_private_key_file: "{{ ansible_ssh_private_key_file | default(omit) }}"
         ansible_user: root
         proxmox_vmid: "{{ item.vmid }}"
         lxc_pve_host: "{{ inventory_hostname }}"
@@ -25,5 +27,6 @@
       loop: "{{ containers }}"
       loop_control:
         label: "{{ item.vmid }} {{ item.hostname }}"
-      when: lxc_inventory_list.stdout is search('(?m)^\s*' ~ item.vmid ~ '\s+running\b')
+      # Not `\b`: in a Jinja string that is a backspace, and nothing would match.
+      when: lxc_inventory_list.stdout is search('(?m)^\s*' ~ item.vmid ~ '\s+running(\s|$)')
       changed_when: false

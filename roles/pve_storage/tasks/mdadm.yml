@@ -2,11 +2,6 @@
 # Safety: the only mdadm commands used are --examine, --detail and
 # --assemble --scan. Nothing here can create, grow or wipe an array.
 
-- name: Install mdadm
-  ansible.builtin.apt:
-    name: mdadm
-    state: present
-
 - name: Find arrays described by on-disk metadata
   ansible.builtin.command: mdadm --examine --scan
   register: pve_storage_examine

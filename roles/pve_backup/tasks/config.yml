@@ -81,19 +81,18 @@
 # wrong path must not create a fresh, empty repo next to the real one.
 - name: Check that local repositories are initialised
   ansible.builtin.stat:
-    path: "{{ item.value.repository }}/config"
-  loop: "{{ rustic_repos | dict2items | selectattr('value.repository', 'match', '^/') }}"
-  loop_control:
-    label: "{{ item.key }}"
+    path: "{{ rustic_repos[item].repository }}/config"
+  # Names only: values hold passwords, which -v would print.
+  loop: "{{ rustic_repos | dict2items | selectattr('value.repository', 'match', '^/') | map(attribute='key') | list }}"
   register: pve_backup_repo_config
 
 - name: Report uninitialised local repositories
   ansible.builtin.debug:
     msg: >-
-      Repository '{{ item.item.key }}' at {{ item.item.value.repository }} is not
+      Repository '{{ item.item }}' at {{ rustic_repos[item.item].repository }} is not
       initialised. If this path is right, run once on the host:
-      rustic -P {{ item.item.key }} init
+      rustic -P {{ item.item }} init
   loop: "{{ pve_backup_repo_config.results }}"
   loop_control:
-    label: "{{ item.item.key }}"
+    label: "{{ item.item }}"
   when: not item.stat.exists
